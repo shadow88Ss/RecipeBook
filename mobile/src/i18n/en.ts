@@ -436,6 +436,7 @@ export const en = {
   'recipeImport.reason.ambiguous': 'Several foods fit this line; choose the right one.',
   'recipeImport.reason.unvalidated_alias': 'The food name was matched by an unchecked alias.',
   'recipeImport.reason.optional_line': 'Optional or garnish: remove it if you don’t use it.',
+  'recipeImport.reason.edible_portion_uncertain': 'The amount eaten is not the amount written (drained, or only the juice or zest is used). Adjust the amount before confirming.',
   'recipeImport.assumption.us_measure': 'Measured as US cups and spoons.',
   'recipeImport.assumption.size_assumed': 'No size given: a standard size was used.',
   'recipeImport.assumption.measure_converted': 'Converted from the food’s other measure.',

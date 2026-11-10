@@ -42,7 +42,12 @@ export type MatchReason =
   /** The match relies on an AI-made alias. */
   | 'unvalidated_alias'
   /** "optional", "for garnish", "to serve": may not be eaten as listed. */
-  | 'optional_line';
+  | 'optional_line'
+  /**
+   * The edible part is not the amount written: a drained can (the weight
+   * includes the liquid) or a whole fruit used only for its juice or zest.
+   */
+  | 'edible_portion_uncertain';
 
 export interface RankedCandidate extends MatchCandidate {
   score: number;
@@ -175,6 +180,19 @@ export function isOptionalLine(line: string): boolean {
   return OPTIONAL_PATTERN.test(line);
 }
 
+const DRAINED_PATTERN = /\b(drained|strained)\b/i;
+const JUICE_OR_ZEST_PATTERN = /\b(juiced|juice\s+(of|from)|zested|zest\s+(of|from)|zest\s+and\s+juice|juice\s+and\s+zest)\b/i;
+
+/**
+ * True when the written amount is not what is eaten: "1 can chickpeas,
+ * drained" (the can weight includes the liquid), or "1 lemon, juiced" /
+ * "juice of 1 lemon" (a count of whole fruit, of which only the juice or zest
+ * is used). These always need the user's amount before counting.
+ */
+export function edibleUncertain(line: string): boolean {
+  return DRAINED_PATTERN.test(line) || JUICE_OR_ZEST_PATTERN.test(line);
+}
+
 /** The food words of a search term: no state words, no noise, singular. */
 export function termTokens(term: string): string[] {
   let text = term.toLowerCase();
@@ -263,6 +281,7 @@ export function rankCandidates(line: string, term: string, candidates: readonly 
   if (second && Math.round((best.score - second.score) * 100) < Math.round(AUTO_MATCH_MIN_MARGIN * 100)) reasons.push('ambiguous');
   if (best.matched_alias_source === 'ai_matched') reasons.push('unvalidated_alias');
   if (isOptionalLine(line)) reasons.push('optional_line');
+  if (edibleUncertain(line)) reasons.push('edible_portion_uncertain');
 
   const blocking = reasons.filter((r) => r !== 'state_assumed');
   const auto = best.score >= AUTO_MATCH_MIN_SCORE && blocking.length === 0;

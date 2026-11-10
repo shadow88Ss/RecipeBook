@@ -49,6 +49,8 @@ const NAMES = [
   'Spices, oregano, dried',
   'Spices, ginger, ground',
   'Ginger root, raw',
+  'Lemons, raw, without peel',
+  'Lemon juice, raw',
 ];
 const CANDIDATES = NAMES.map((name, i) => ({ food_id: `food-${i}`, name, matched_alias_source: 'trusted_database' }));
 
@@ -71,7 +73,7 @@ describe('food matching by food words, state and qualifiers', () => {
     ['1/2 tsp freshly ground black pepper', 'Spices, pepper, black', true],
     ['1 cup cooked quinoa', 'Quinoa, cooked', true],
     ['1 cup quinoa', 'Quinoa, uncooked', true],
-    ['1 can chickpeas, drained', 'Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, solids and liquids', true],
+    ['1 can chickpeas, drained', 'Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, solids and liquids', false],
     ['1 cup roasted almonds', 'Nuts, almonds, dry roasted, without salt added', true],
     ['1 cup almonds', 'Nuts, almonds', true],
     ['1 lb boneless skinless chicken breast', 'Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw', true],
@@ -121,6 +123,15 @@ describe('food matching by food words, state and qualifiers', () => {
 
   it('flags optional and garnish lines instead of auto-linking them', () => {
     expect(match('1 tsp salt, optional')).toMatchObject({ auto: false, reasons: expect.arrayContaining(['optional_line']) });
+  });
+
+  it('flags drained cans and fruit used only for juice: the written amount is not what is eaten', () => {
+    expect(match('1 (15 oz) can chickpeas, drained and rinsed')).toMatchObject({ auto: false, reasons: expect.arrayContaining(['edible_portion_uncertain']) });
+    expect(match('1 lemon, juiced')).toMatchObject({ auto: false, reasons: expect.arrayContaining(['edible_portion_uncertain']) });
+    expect(match('juice of 1 lemon')?.auto).toBe(false);
+    expect(match('2 tbsp lemon juice')).toMatchObject({ auto: true, best: { name: 'Lemon juice, raw' } });
+    expect(match('1 (15 oz) can chickpeas')?.reasons).not.toContain('edible_portion_uncertain');
+    expect(match('1 lemon, sliced')?.reasons).not.toContain('edible_portion_uncertain');
   });
 
   it('gives no suggestion for a food that is not in the catalog', () => {
