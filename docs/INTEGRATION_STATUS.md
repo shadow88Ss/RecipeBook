@@ -39,7 +39,7 @@ Checked 2026-11-30 from a Claude cloud session. "Connector" = a tool Claude can 
 - Public links to files in the repo stop working for anyone not signed in as the owner.
 
 ## Owner setup checklist (everything Claude cannot do itself)
-1. **Render branch** → `claude/project-thread-qnj5ra` (Render → MyRecipeBook → RecipeBook → Settings → Build & Deploy → Branch). Unblocks D-001.
+1. ~~Render branch → `claude/project-thread-qnj5ra`~~ done by the owner 2026-11-30; 908de2b deployed and live.
 2. **GitHub secret `RENDER_DEPLOY_HOOK_URL`**: copy the Deploy Hook from Render → RecipeBook → Settings → Deploy Hook; paste it in GitHub → repo Settings → Secrets and variables → Actions → New repository secret. Enables automatic DEV deploys after CI passes.
 3. **Supabase connector** on the account that owns the DEV database (or send the DEV project ref, the `xxxx` in `https://xxxx.supabase.co`). Unblocks D-002.
 4. **Expo**: follow `docs/EAS_SETUP_PLAN.md` stage A (free).
