@@ -23,7 +23,8 @@ Work state lives in the repo (these docs + git history) and in GitHub issues. An
 ## Backlog (in order)
 1. **13B DEV rollout** — blocked on D-001 and D-002: deploy e0f0f42+, run USDA scripts 1 and 2 (dry run, then apply), verify nutrition on DEV, live imports, 13B DEV report.
 2. **D-005 matcher misses** — regression fixtures, fix, DEV verify.
-3. **Privacy completion** — account data export and account deletion (fragments `DATA_EXPORT.md`, `ACCOUNT_DELETION.md`), consent records. Needs gap report first (schema/authorization change → owner approval).
+3. **Privacy completion** — gap report done (`docs/PRIVACY_GAP_REPORT.md`, P1–P8); building it waits for owner approval (schema/authorization change).
+2a. **D-005** — fixed offline (b0cc420); goes live with the next DEV deploy.
 4. **AI-assisted import (Option B, incremental)** — pasted text first, then schema-less web pages, captions, screenshots. Server-side Claude only.
 5. **Live verification sweep** — 12F grocery walkthrough, barcode live providers, progress screens.
 6. **EAS + Maestro** — once EAS is linked: preview build, Maestro smoke on an EAS simulator, TestFlight internal (owner approval for the first submission).

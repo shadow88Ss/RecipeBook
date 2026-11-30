@@ -25,7 +25,7 @@ Scope: **Release** = approved for the first release (00_Master Phases 0–5 plus
 | 15 | Weight progress | Release | weightMeasurements (10A) | Progress | Built (offline) | — |
 | 16 | Fitness / activity / energy | Future (Phase 6) | wearables tables only | — | Missing | Needs spec 14 |
 | 17 | Wearable integrations | Future (Phase 6; approved providers TBD) | wearables tables + integrations admin (11C) | — | Partial (schema + admin only) | Needs spec 15 and provider approval |
-| 18 | Privacy: consent, export, deletion, child data rules | Release | RLS everywhere, pediatric rules, audit_event | — | Partial | Export / deletion endpoints not found; fragments ACCOUNT_DELETION.md, DATA_EXPORT.md specify them |
+| 18 | Privacy: consent, export, deletion, child data rules | Release | RLS everywhere, pediatric rules, audit_event | — | Partial | No account/profile deletion, no export, no step-up auth, no sign-up consent: see `docs/PRIVACY_GAP_REPORT.md` |
 | 19 | Platform admin and provider integrations | Release (ops) | admin/integrations (11C) | — | Built (offline) | — |
 | 20 | Grocery shopping API readiness (UAE retailers) | Future | grocery model is retailer-neutral | — | Partial (design only) | No retailer adapter yet |
 | 21 | AI coach, AI query, women's/family/child features | Future (Phases 8–9) | — | — | Missing | Specs not in repo |
