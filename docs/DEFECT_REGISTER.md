@@ -7,7 +7,7 @@ Rules (owner, 2026-11-30): a defect is closed only with verification evidence at
 | ID | Found | Sev | Status | Owner | Fix commit | Verification | Summary |
 |---|---|---|---|---|---|---|---|
 | D-001 | 2026-11-30 | high | fixed (DEV) | devops-release | 908de2b (contains 13B e0f0f42) | DEV: owner set Render branch to `claude/project-thread-qnj5ra`; deploy `dep-dc6q7tbl550s73b5a200` live 2026-11-30 16:28Z on commit 908de2b (Render connector); API started (`API listening`, jwks). Smoke: CI run on the next push. 13B behaviour on a phone still needs the owner's iPhone check (tracked under Layer 13B, not this defect). | Render DEV ran an old commit; 13B never deployed. |
-| D-002 | 2026-11-30 | high | open (owner step) | db-engineer | — | Connector shows only an empty project | Supabase connector is not connected to the real DEV database. |
+| D-002 | 2026-11-30 | high | closed | db-engineer | — (owner reconnected connector) | DEV: connector lists MyRecipeBook-DEV `psundpxqgiknxnjudmxv`, 50 migrations, USDA load applied through it | Supabase connector is not connected to the real DEV database. |
 | D-003 | 2026-11-30 | high | open (owner step) | security-auditor | — | GitHub API: `visibility: public` | Repository is public. |
 | D-004 | 2026-11-30 | medium | open (owner step) | devops-release | — | No `extra.eas.projectId` | No EAS project linked; iOS cloud builds impossible yet. |
 | D-005 | 2026-11-07 | medium | awaiting approval | nutrition-validator → backend-dev | b0cc420 (held: reverted on the DEV branch in 49b5743; PR branch `claude/d005-ingredient-matcher`) | Automated: 8 regression cases, 5 fail on old code, full suite green in CI on b0cc420 | Matcher misses: extra virgin olive oil, bicarbonate of soda, crumbled feta, cherry/grape tomatoes. Changes food mappings = nutrition calculation policy → owner approval. |
@@ -26,6 +26,7 @@ Rules (owner, 2026-11-30): a defect is closed only with verification evidence at
 ### D-002 DEV Supabase not reachable by connector
 - Evidence: `list_projects` returns one project; `information_schema.tables` has only auth/storage/realtime/vault/extensions schemas; `auth.users` = 0.
 - Fix: owner reconnects the Supabase connector with the account that owns the DEV project, or tells Claude the project ref from Render's `SUPABASE_URL`.
+- Resolved 2026-11-30 16:52Z: safaa reconnected the connector; it now sees org `vzwnxvkyishgrussoskl` with project `MyRecipeBook-DEV` (`psundpxqgiknxnjudmxv`). Identified as the app's DEV DB by name, the full migration chain (latest 20261101120000) and the 179 USDA foods script 1's earlier dry run saw. Verification level: DEV.
 
 ### D-003 Public repository
 - Risk: product specs and internal docs are public; CI logs are public. Mitigation in CI: no secret values are printed.
@@ -43,3 +44,7 @@ Rules (owner, 2026-11-30): a defect is closed only with verification evidence at
 - Fix: `ensureClusterRoles` in `api/tests/helpers/testDb.ts` creates the roles first in the shared admin database under an advisory lock.
 - Regression test: `api/tests/integration/testDbClusterRoles.test.ts` (8 concurrent callers, fresh role names). The old pattern under the same race gave 5 of 8 failures (23505 / 42710).
 - Verification: full suite on a freshly initialised local cluster (1184 pass / 14 skipped), then GitHub Actions run on ad0a003: API job green.
+
+## DEV data loads
+- 2026-11-30 16:55Z, approved by safaa on a decision card: USDA script 1 (`1-bootstrap-supplement.sql`) and script 2 (`2-staples.sql`) applied to DEV through the Supabase connector. Before: 179 foods, 596 servings, 3,724 nutrient values. After script 1: 4,073 values (+349). After script 2: 233 foods, 233 aliases, 743 servings, 5,294 values (+54 / +147 / +1,221). Insert only; nothing existing changed.
+- Value check: md5 of every loaded nutrient value (1,570) and serving (147) read back from DEV equals the md5 computed from the script files. Verification level: DEV.
