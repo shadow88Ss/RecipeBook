@@ -12,6 +12,12 @@ create or replace function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
 $$;
 
+-- Supabase's auth.jwt(): the request's verified claims (PostgREST sets
+-- request.jwt.claims; the test harness does the same).
+create or replace function auth.jwt() returns jsonb language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb;
+$$;
+
 do $$
 begin
   if not exists (select from pg_roles where rolname = 'anon') then

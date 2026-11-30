@@ -5,6 +5,8 @@
 // Layer 4B spec §20) without any conditional/test-only branch inside
 // application code itself.
 
+import { AccountService } from './domain/account/account.service';
+import { createAccountRouter } from './domain/account/account.routes';
 import express, { type Express } from 'express';
 import { createAuthMiddleware } from './middleware/auth';
 import { createErrorHandler } from './middleware/errorHandler';
@@ -122,8 +124,10 @@ export function createApp({ profileRepository, scopedDbFactory, tokenVerifier, j
   const groceryService = new GroceryService(scopedDbFactory);
   const shoppingService = new ShoppingService(scopedDbFactory, groceryService);
   const progressService = new ProgressService(scopedDbFactory, planFulfillmentService);
+  const accountService = new AccountService(scopedDbFactory);
 
   const v1 = express.Router();
+  v1.use('/account', requireAuth, createAccountRouter(accountService));
   v1.use('/profiles', requireAuth, createProfileRouter(profileService));
   v1.use('/profiles/:profile_id/goals', requireAuth, createGoalRouter(goalService));
   v1.use('/profiles/:profile_id/nutrition-targets', requireAuth, createNutritionTargetRouter(nutritionTargetService));
