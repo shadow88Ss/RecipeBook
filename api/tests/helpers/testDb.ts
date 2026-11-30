@@ -9,7 +9,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Client, Pool } from 'pg';
 
-const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL ?? 'postgresql://postgres:test_local_only_pw@127.0.0.1:5432/postgres';
+export const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL ?? 'postgresql://postgres:test_local_only_pw@127.0.0.1:5432/postgres';
 const DEFAULT_TEST_DB_NAME = 'recipebook_api_test';
 
 export const MIGRATIONS_DIR = path.resolve(__dirname, '../../../supabase/migrations');
@@ -35,10 +35,43 @@ function testDbUrl(dbName: string): string {
  * test on). Defaults to the original fixed name so any pre-existing
  * single-file caller (Layer 4A's profiles.api.test.ts) needs no change.
  */
+/** Supabase's API roles. They are cluster-wide, unlike the per-file test
+ * databases, so they are created here once under a lock. */
+export const SUPABASE_API_ROLES: ReadonlyArray<{ name: string; options: string }> = [
+  { name: 'anon', options: 'nologin noinherit' },
+  { name: 'authenticated', options: 'nologin noinherit' },
+  { name: 'service_role', options: 'nologin noinherit bypassrls' },
+];
+
+// Arbitrary constant key for the cluster-role advisory lock. The lock is taken
+// in the admin ("postgres") database, which every test file shares.
+const ROLE_LOCK_KEY = 4_812_004;
+
+/**
+ * Creates any missing role, safely when many test files start at once.
+ * The fixtures' own "if not exists … create role" is check-then-create: on a
+ * fresh cluster (CI) two parallel files could both see the role missing and
+ * one failed with a duplicate pg_authid key (DEFECT_REGISTER D-008). Creating
+ * the roles here first, serialized by an advisory lock, closes that race.
+ */
+export async function ensureClusterRoles(admin: Client, roles: ReadonlyArray<{ name: string; options: string }> = SUPABASE_API_ROLES): Promise<void> {
+  await admin.query('select pg_advisory_lock($1)', [ROLE_LOCK_KEY]);
+  try {
+    for (const role of roles) {
+      if (!/^[a-z_][a-z0-9_]*$/.test(role.name)) throw new Error(`bad role name ${role.name}`);
+      const { rowCount } = await admin.query('select 1 from pg_roles where rolname = $1', [role.name]);
+      if (!rowCount) await admin.query(`create role ${role.name} ${role.options}`);
+    }
+  } finally {
+    await admin.query('select pg_advisory_unlock($1)', [ROLE_LOCK_KEY]);
+  }
+}
+
 export async function rebuildTestDatabase(dbName: string = DEFAULT_TEST_DB_NAME, options: { stopBeforeMigration?: string } = {}): Promise<Pool> {
   const admin = new Client({ connectionString: ADMIN_URL });
   await admin.connect();
   try {
+    await ensureClusterRoles(admin);
     await admin.query(`drop database if exists ${dbName}`);
     await admin.query(`create database ${dbName}`);
   } finally {

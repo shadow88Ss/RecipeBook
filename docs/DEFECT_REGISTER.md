@@ -12,6 +12,7 @@ A defect is closed only after the fix is deployed to DEV (where it applies) and 
 | D-005 | 2026-11-07 | medium | open | nutrition-validator | Ingredient matcher misses: "extra virgin" olive oil, "bicarbonate of soda", crumbled feta, cherry tomatoes, "lemon, juiced". |
 | D-006 | 2026-11-30 | low | open | devops-release | `/health` reports no build/commit id. Deploy verification uses the Render deploy API's live commit instead (no API change needed). |
 | D-007 | 2026-11-30 | medium | open (owner input) | tech-lead | Most specs named in 00_Master §26 are not in the repo (01–28, 31, 32, 34–36). |
+| D-008 | 2026-11-30 | medium | fixed-offline (CI verify pending) | qa-engineer → backend-dev | Integration tests fail on a fresh Postgres (CI): parallel files race to create cluster roles (`duplicate key … pg_authid_rolname_index`, `anon`). |
 
 ## Details
 
@@ -31,3 +32,10 @@ A defect is closed only after the fix is deployed to DEV (where it applies) and 
 
 ### D-005 Matcher misses
 - From Layer 13B offline recipe tests (report `layer13b-ingredient-nutrition-report.md`). Each needs a regression fixture before the fix.
+
+### D-008 Test database role race on a fresh cluster
+- Found by the first GitHub Actions runs (2 of 3 API runs failed in `layer8b.api.test.ts` → `rebuildTestDatabase`). Never seen locally because a reused cluster already has the roles.
+- Root cause: `auth-shim.sql` / `supabase-default-privileges.sql` use `if not exists … create role`, a check-then-create that is not atomic across connections; roles are cluster-wide while each test file has its own database.
+- Fix: `ensureClusterRoles` in `api/tests/helpers/testDb.ts` creates the roles first in the shared admin database under an advisory lock.
+- Regression test: `api/tests/integration/testDbClusterRoles.test.ts` (8 concurrent callers, fresh role names). The old pattern under the same race gave 5 of 8 failures (23505 / 42710).
+- Verification: full suite on a freshly initialised local cluster, then CI.
