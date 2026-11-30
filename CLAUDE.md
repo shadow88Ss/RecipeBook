@@ -64,4 +64,4 @@ Never ask for credentials in chat. Never commit `.env*` (only `.env.example`). S
 - DEV API: Render web service `RecipeBook` (workspace MyRecipeBook), Docker, root `api/`, auto-deploy off. URL https://recipebook-xvd3.onrender.com.
 - DEV database: the Supabase project the DEV API points at (see `docs/INTEGRATION_STATUS.md`).
 - No production environment exists yet.
-- Cloud containers cannot reach recipe sites or the Render URL; live checks run in GitHub Actions (`deploy-dev.yml`) or through the Render/Supabase connectors.
+- Cloud containers cannot reach recipe sites or the Render URL; live checks run in GitHub Actions (the `deploy-dev` job in `ci.yml`) or through the Render/Supabase connectors.

@@ -9,7 +9,7 @@ A defect is closed only after the fix is deployed to DEV (where it applies) and 
 | D-002 | 2026-11-30 | high | open (owner step) | db-engineer | The Supabase connector reaches only project `rdngndqmucgulljzjmip`, which is empty (no app tables, no migrations, no users). The DEV database the API uses is in another Supabase account/org, so DEV SQL cannot run autonomously yet. |
 | D-003 | 2026-11-30 | high | open (owner decision) | security-auditor | The GitHub repository is **public**, while the project is treated as private. Code, specs and CI logs are world-readable. No secrets found in tracked files (only `.env.example`). |
 | D-004 | 2026-11-30 | medium | open | devops-release | No EAS project is linked (`extra.eas.projectId` missing) and bundle ids are placeholders, so cloud iOS builds cannot run yet. |
-| D-005 | 2026-11-07 | medium | open | nutrition-validator | Ingredient matcher misses: "extra virgin" olive oil, "bicarbonate of soda", crumbled feta, cherry tomatoes, "lemon, juiced". |
+| D-005 | 2026-11-07 | medium | fixed-offline (DEV pending D-001/D-002) | nutrition-validator → backend-dev | Ingredient matcher misses: "extra virgin" olive oil, "bicarbonate of soda", crumbled feta, cherry tomatoes, "lemon, juiced". |
 | D-006 | 2026-11-30 | low | open | devops-release | `/health` reports no build/commit id. Deploy verification uses the Render deploy API's live commit instead (no API change needed). |
 | D-007 | 2026-11-30 | medium | open (owner input) | tech-lead | Most specs named in 00_Master §26 are not in the repo (01–28, 31, 32, 34–36). |
 | D-008 | 2026-11-30 | medium | closed | qa-engineer → backend-dev | Integration tests fail on a fresh Postgres (CI): parallel files race to create cluster roles (`duplicate key … pg_authid_rolname_index`, `anon`). |
@@ -31,7 +31,14 @@ A defect is closed only after the fix is deployed to DEV (where it applies) and 
 - Fix: owner decides; making it private is a GitHub setting (Settings → General → Danger Zone → Change visibility). Private repos get 2,000 free Actions minutes per month on GitHub Free.
 
 ### D-005 Matcher misses
-- From Layer 13B offline recipe tests (report `layer13b-ingredient-nutrition-report.md`). Each needs a regression fixture before the fix.
+- From Layer 13B offline recipe tests (report `layer13b-ingredient-nutrition-report.md`).
+- Reproduced 2026-11-30 with `foodSearchTerm` + `rankCandidates`: "extra virgin olive oil" → term "virgin olive oil" → partial_name; "bicarbonate of soda" → term "bicarbonate soda" → no candidates; "crumbled feta cheese" → "crumbled" kept as a food word → partial_name; "cherry tomatoes" → "cherry" not in the USDA name → partial_name.
+- Root cause: the search term drops "extra" and "of" before the synonym table runs, so the synonyms for "extra virgin" and "bicarbonate of soda" never matched; "crumbled" was missing from both noise-word lists; no synonym for cherry/grape tomatoes (SR Legacy has one raw red tomato).
+- Fix: synonyms tolerate the stripped forms; "crumbled" is a preparation word; cherry/grape tomatoes map to tomatoes (nutrition-validator: SR Legacy has no separate cherry-tomato entry).
+- "1 lemon, juiced" was already fixed in e0f0f42 (edible_portion_uncertain, never auto-linked); now pinned by a test.
+- Regression tests: 8 new cases in `api/tests/unit/ingredientNutritionMatch.test.ts`; 5 fail on the old code, all pass on the fix.
+- Note: "baking soda" exists in DEV only after USDA script 2 is applied.
+- Verification: offline full suite; DEV check pending deploy.
 
 ### D-008 Test database role race on a fresh cluster
 - Found by the first GitHub Actions runs (2 of 3 API runs failed in `layer8b.api.test.ts` → `rebuildTestDatabase`). Never seen locally because a reused cluster already has the roles.
