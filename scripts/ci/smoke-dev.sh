@@ -11,8 +11,8 @@ check() { # name expected-status path
 }
 check "health is up"                     200 /health
 check "profiles needs sign-in"           401 /v1/profiles
-check "recipes needs sign-in"            401 /v1/recipes
-check "recipe imports needs sign-in"     401 /v1/recipe-imports
+check "foods needs sign-in"               401 "/v1/foods?q=egg"
+check "recipe imports needs sign-in"     401 /v1/profiles/00000000-0000-0000-0000-000000000000/recipe-imports
 check "unknown route is 404"             404 /v1/does-not-exist
 health=$(curl -fsS --max-time 30 "$BASE/health" || true)
 echo "health body: $health"

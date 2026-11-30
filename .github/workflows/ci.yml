@@ -44,8 +44,8 @@ jobs:
     env:
       TEST_DATABASE_ADMIN_URL: postgresql://postgres:test_local_only_pw@127.0.0.1:5432/postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -73,8 +73,8 @@ jobs:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -103,7 +103,7 @@ jobs:
     env:
       RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Deploy this commit to Render DEV (max 2 attempts)
         if: env.RENDER_API_KEY != ''
         run: scripts/ci/render-deploy.sh "$GITHUB_SHA"
@@ -126,11 +126,11 @@ jobs:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - if: env.EXPO_TOKEN == ''
         run: echo "::warning::EXPO_TOKEN secret is not set; skipping the EAS build."
       - if: env.EXPO_TOKEN != ''
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
