@@ -1,18 +1,19 @@
 # Defect Register
 
-Each entry: ID · found · severity (critical / high / medium / low) · status (open / in progress / fixed-offline / fixed-DEV / closed) · owner agent · root cause · fix · regression test · verification (who, how, evidence).
-A defect is closed only after the fix is deployed to DEV (where it applies) and QA, not the author, verified it.
+Fields: ID · found · severity (critical / high / medium / low) · status · owner agent · fix commit · verification (level: automated / DEV / iPhone, and evidence).
+Statuses: open · in progress · awaiting approval · fixed (automated) · fixed (DEV) · awaiting iPhone check · closed.
+Rules (owner, 2026-11-30): a defect is closed only with verification evidence at the level it needs; anything that needs a physical-device check stays `awaiting iPhone check` until the owner confirms it. QA verifies work it did not write.
 
-| ID | Found | Sev | Status | Owner | Summary |
-|---|---|---|---|---|---|
-| D-001 | 2026-11-30 | high | open (owner step) | devops-release | Render DEV still runs 395b2ee (13A.1, branch `claude/project-thread-keonmk`); 13B (e0f0f42) was never deployed, although earlier notes said it was. |
-| D-002 | 2026-11-30 | high | open (owner step) | db-engineer | The Supabase connector reaches only project `rdngndqmucgulljzjmip`, which is empty (no app tables, no migrations, no users). The DEV database the API uses is in another Supabase account/org, so DEV SQL cannot run autonomously yet. |
-| D-003 | 2026-11-30 | high | open (owner decision) | security-auditor | The GitHub repository is **public**, while the project is treated as private. Code, specs and CI logs are world-readable. No secrets found in tracked files (only `.env.example`). |
-| D-004 | 2026-11-30 | medium | open | devops-release | No EAS project is linked (`extra.eas.projectId` missing) and bundle ids are placeholders, so cloud iOS builds cannot run yet. |
-| D-005 | 2026-11-07 | medium | open | nutrition-validator | Ingredient matcher misses: "extra virgin" olive oil, "bicarbonate of soda", crumbled feta, cherry tomatoes, "lemon, juiced". |
-| D-006 | 2026-11-30 | low | open | devops-release | `/health` reports no build/commit id. Deploy verification uses the Render deploy API's live commit instead (no API change needed). |
-| D-007 | 2026-11-30 | medium | open (owner input) | tech-lead | Most specs named in 00_Master §26 are not in the repo (01–28, 31, 32, 34–36). |
-| D-008 | 2026-11-30 | medium | closed | qa-engineer → backend-dev | Integration tests fail on a fresh Postgres (CI): parallel files race to create cluster roles (`duplicate key … pg_authid_rolname_index`, `anon`). |
+| ID | Found | Sev | Status | Owner | Fix commit | Verification | Summary |
+|---|---|---|---|---|---|---|---|
+| D-001 | 2026-11-30 | high | open (owner step) | devops-release | — | DEV: Render connector shows live 395b2ee, branch `claude/project-thread-keonmk` | Render DEV runs an old commit; 13B never deployed. |
+| D-002 | 2026-11-30 | high | open (owner step) | db-engineer | — | Connector shows only an empty project | Supabase connector is not connected to the real DEV database. |
+| D-003 | 2026-11-30 | high | open (owner step) | security-auditor | — | GitHub API: `visibility: public` | Repository is public. |
+| D-004 | 2026-11-30 | medium | open (owner step) | devops-release | — | No `extra.eas.projectId` | No EAS project linked; iOS cloud builds impossible yet. |
+| D-005 | 2026-11-07 | medium | awaiting approval | nutrition-validator → backend-dev | b0cc420 (held: reverted on the DEV branch in 49b5743; PR branch `claude/d005-ingredient-matcher`) | Automated: 8 regression cases, 5 fail on old code, full suite green in CI on b0cc420 | Matcher misses: extra virgin olive oil, bicarbonate of soda, crumbled feta, cherry/grape tomatoes. Changes food mappings = nutrition calculation policy → owner approval. |
+| D-006 | 2026-11-30 | low | open | devops-release | — | — | `/health` has no commit id; the live commit is confirmed through the Render connector. |
+| D-007 | 2026-11-30 | medium | open (owner input) | tech-lead | — | — | Most specs named in 00_Master §26 are missing from the repo. |
+| D-008 | 2026-11-30 | medium | closed | qa-engineer → backend-dev | ad0a003 | Automated: regression test (old pattern 5/8 failures); fresh-cluster local run 1184 pass; CI API job green on ad0a003 | Test DB role race on a fresh Postgres cluster. Test-only; no device check needed. |
 
 ## Details
 
@@ -31,7 +32,10 @@ A defect is closed only after the fix is deployed to DEV (where it applies) and 
 - Fix: owner decides; making it private is a GitHub setting (Settings → General → Danger Zone → Change visibility). Private repos get 2,000 free Actions minutes per month on GitHub Free.
 
 ### D-005 Matcher misses
-- From Layer 13B offline recipe tests (report `layer13b-ingredient-nutrition-report.md`). Each needs a regression fixture before the fix.
+- Reproduced 2026-11-30: "extra virgin olive oil" → term "virgin olive oil" → partial_name; "bicarbonate of soda" → term "bicarbonate soda" → no candidates; "crumbled feta cheese" → partial_name; "cherry tomatoes" → partial_name.
+- Root cause: the search term drops "extra" and "of" before the synonym table runs; "crumbled" missing from the noise-word lists; no cherry/grape tomato mapping (SR Legacy has one raw red tomato).
+- Proposed fix b0cc420. Policy points for the owner: (1) cherry and grape tomatoes use "Tomatoes, red, ripe, raw"; (2) "bicarbonate of soda" = baking soda; (3) "extra virgin" olive oil = olive oil. "1 lemon, juiced" stays held for confirmation (already in e0f0f42).
+- After approval: merge the PR into `claude/project-thread-qnj5ra`, deploy to DEV, check a live import; iPhone check of the import review screen by the owner.
 
 ### D-008 Test database role race on a fresh cluster
 - Found by the first GitHub Actions runs (2 of 3 API runs failed in `layer8b.api.test.ts` → `rebuildTestDatabase`). Never seen locally because a reused cluster already has the roles.

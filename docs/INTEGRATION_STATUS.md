@@ -5,8 +5,8 @@ Checked 2026-11-30 from a Claude cloud session. "Connector" = a tool Claude can 
 | Integration | State | What works now | What is missing |
 |---|---|---|---|
 | GitHub | Working | Clone, fetch, push to `claude/*` branches, read commits and check runs, issues via `gh api`. Repo is **public** (D-003). Default branch `claude/new-session-f6oon7`. | The cloud proxy blocks the `actions/*` API, so Claude reads CI results through commit check runs instead. |
-| GitHub Actions | Configured | `.github/workflows/ci.yml`: API + mobile gate, Docker build, DEV deploy, smoke tests, failure issue. Runs on push to `claude/**`. | Secret `RENDER_API_KEY` (for deploys) and `EXPO_TOKEN` (for EAS builds). Without them the jobs skip with a warning. |
-| Render | Connector working | Workspace **MyRecipeBook**, web service `RecipeBook` (`srv-daut69p7lnhs739rsfpg`, Docker, root `api/`, Singapore, auto-deploy off). Claude can list deploys, read logs, trigger deploys, set env vars. Workspace "My Workspace" is empty. | Branch must be switched to `claude/project-thread-qnj5ra` (D-001). The connector cannot change the branch. |
+| GitHub Actions | Configured | `.github/workflows/ci.yml`: API + mobile gate, Docker build, DEV deploy (only after both pass), smoke tests, failure issue. Runs on every push to `claude/**` and every pull request. | Secrets `RENDER_DEPLOY_HOOK_URL` (DEV deploys) and `EXPO_TOKEN` (EAS). Without them those jobs skip with a warning. |
+| Render | Connector working | Workspace **MyRecipeBook**, web service `RecipeBook` (`srv-daut69p7lnhs739rsfpg`, Docker, root `api/`, Singapore, auto-deploy off). Claude can list deploys, read logs and confirm the live commit. CI deploys through the service's own deploy hook (decision below). Workspace "My Workspace" is empty. | Branch must be switched to `claude/project-thread-qnj5ra` (D-001). The connector cannot change the branch. |
 | Supabase | Connector working, **wrong account** | Connector org `RecipeProject` has one project, `RecipeBook` (`rdngndqmucgulljzjmip`, Tokyo), restored from paused on 2026-11-30. It is empty. A Supabase GitHub integration is installed on the repo (check run "Supabase Preview", skipped). | Access to the real DEV project (D-002). |
 | Expo / EAS | Connector available | `mobile/eas.json` profiles: development, development-simulator, preview (internal), testflight-internal (store build for internal TestFlight). CI job `eas-preview` queues a build when a commit message has `[eas-build]`. | EAS project not created/linked (no `extra.eas.projectId`), `EXPO_TOKEN` secret, Apple Developer account for iOS signing, real bundle id (D-004). |
 | Sentry | Not configured | — | Not in the codebase. Adding it is a new third-party service: needs owner approval (free Developer plan exists). EAS Observe is an alternative already tied to Expo. |
@@ -17,20 +17,31 @@ Checked 2026-11-30 from a Claude cloud session. "Connector" = a tool Claude can 
 ## DEV environment facts
 - DEV API: https://recipebook-xvd3.onrender.com (unreachable from Claude containers; reachable from GitHub Actions).
 - Live DEV commit on 2026-11-30: 395b2ee (13A.1).
-- Deploy verification: `scripts/ci/render-deploy.sh` deploys a commit by id and fails unless Render's live commit equals it. `scripts/ci/smoke-dev.sh` then checks anonymous behaviour; `api/tests/integration/smokeContract.api.test.ts` keeps the script and the app in agreement.
+- Deploy: `scripts/ci/render-deploy-hook.sh` calls the deploy hook with `?ref=<sha>` and waits until a new instance serves `/health`; Claude then confirms the live commit with the Render connector and records it. `scripts/ci/smoke-dev.sh` then checks anonymous behaviour; `api/tests/integration/smokeContract.api.test.ts` keeps the script and the app in agreement.
 
 ## Secrets (names only, never values)
 | Name | Where | Set by | Used for |
 |---|---|---|---|
-| `RENDER_API_KEY` | GitHub → Settings → Secrets and variables → Actions | owner | DEV deploy from CI |
+| `RENDER_DEPLOY_HOOK_URL` | GitHub → Settings → Secrets and variables → Actions | owner | DEV deploy from CI (service-scoped) |
 | `EXPO_TOKEN` | same | owner | EAS builds from CI |
 | API server env (Supabase URL/keys, provider keys) | Render service → Environment | owner (already set) | DEV API |
 | `EXPO_PUBLIC_*` (public) | EAS → project → Environment variables, "preview" | owner or Claude via EAS | mobile builds |
 
+## Decision: Render deploy hook instead of an API key (2026-11-30)
+- A deploy hook is tied to one service and can only start a deploy of that service; `?ref=<sha>` deploys an exact commit. An API key reaches the whole workspace (even a "Deploys: Run" scoped key can view and roll back deploys of every service).
+- Trade-off: with a hook, CI cannot read the deploy's status or commit. CI therefore waits for a new instance (fresh `/health` uptime) and runs smoke tests; the exact live commit is confirmed by Claude through the Render connector, which the owner already authorized.
+- Caveat (Render docs): deploying a specific commit by hook turns off auto-deploy, which is already off for this service.
+- The hook URL is a credential: stored only as a GitHub secret, never printed; regenerate it in Render if exposed.
+
+## Making the repository private: impact
+- CI keeps working. Private repositories on GitHub Free get 2,000 Actions minutes a month; a full run here measured 2m API + 1m20s mobile + a few seconds for deploy/smoke (run on ad0a003); GitHub rounds each job up to whole minutes, so about 5 billed minutes per run, roughly 400 runs a month. Deploys that wait for Render add up to ~15 minutes when they run.
+- Render, Supabase and the Claude GitHub App keep access if they were installed for all repositories or for this one; Render may need "RecipeBook" ticked in its GitHub app settings if it was limited to public repos. Check by running a deploy after the change.
+- Public links to files in the repo stop working for anyone not signed in as the owner.
+
 ## Owner setup checklist (everything Claude cannot do itself)
 1. **Render branch** → `claude/project-thread-qnj5ra` (Render → MyRecipeBook → RecipeBook → Settings → Build & Deploy → Branch). Unblocks D-001.
-2. **GitHub secret `RENDER_API_KEY`**: create the key in Render → Account Settings → API Keys; paste it in GitHub → repo Settings → Secrets and variables → Actions → New repository secret. Enables automatic DEV deploys.
+2. **GitHub secret `RENDER_DEPLOY_HOOK_URL`**: copy the Deploy Hook from Render → RecipeBook → Settings → Deploy Hook; paste it in GitHub → repo Settings → Secrets and variables → Actions → New repository secret. Enables automatic DEV deploys after CI passes.
 3. **Supabase connector** on the account that owns the DEV database (or send the DEV project ref, the `xxxx` in `https://xxxx.supabase.co`). Unblocks D-002.
-4. **Expo**: create a free Expo account if needed, then an access token (expo.dev → Account settings → Access tokens) saved as GitHub secret `EXPO_TOKEN`. Claude then links the EAS project.
-5. **Apple Developer Program** membership (paid, 99 USD/year) for iOS builds on a real iPhone and TestFlight. Owner decision.
+4. **Expo**: follow `docs/EAS_SETUP_PLAN.md` stage A (free).
+5. **Apple Developer Program** (99 USD/year) only for stage B. Owner decision.
 6. **Decisions**: make the repo private (D-003); approve Sentry free plan or use EAS Observe; provide or approve the missing specs (D-007).
