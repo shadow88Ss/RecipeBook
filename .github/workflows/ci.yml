@@ -54,7 +54,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - name: Unit + integration tests (includes full migration chain)
-        run: npx vitest run --reporter=default --reporter=junit --outputFile.junit=test-results.xml
+        run: npx vitest run --reporter=default --reporter=github-actions --reporter=junit --outputFile.junit=test-results.xml
       - run: npm run build
       - name: Docker image builds
         run: docker build -t recipebook-api:ci .
@@ -82,7 +82,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run lint
-      - run: npx jest --ci
+      - run: npx jest --ci --reporters=default --reporters=github-actions
       - name: iOS JS bundle builds (placeholder public config, no secrets)
         env:
           EXPO_PUBLIC_APP_ENV: development
