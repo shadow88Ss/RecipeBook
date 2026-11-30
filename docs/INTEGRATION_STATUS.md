@@ -26,3 +26,11 @@ Checked 2026-11-30 from a Claude cloud session. "Connector" = a tool Claude can 
 | `EXPO_TOKEN` | same | owner | EAS builds from CI |
 | API server env (Supabase URL/keys, provider keys) | Render service → Environment | owner (already set) | DEV API |
 | `EXPO_PUBLIC_*` (public) | EAS → project → Environment variables, "preview" | owner or Claude via EAS | mobile builds |
+
+## Owner setup checklist (everything Claude cannot do itself)
+1. **Render branch** → `claude/project-thread-qnj5ra` (Render → MyRecipeBook → RecipeBook → Settings → Build & Deploy → Branch). Unblocks D-001.
+2. **GitHub secret `RENDER_API_KEY`**: create the key in Render → Account Settings → API Keys; paste it in GitHub → repo Settings → Secrets and variables → Actions → New repository secret. Enables automatic DEV deploys.
+3. **Supabase connector** on the account that owns the DEV database (or send the DEV project ref, the `xxxx` in `https://xxxx.supabase.co`). Unblocks D-002.
+4. **Expo**: create a free Expo account if needed, then an access token (expo.dev → Account settings → Access tokens) saved as GitHub secret `EXPO_TOKEN`. Claude then links the EAS project.
+5. **Apple Developer Program** membership (paid, 99 USD/year) for iOS builds on a real iPhone and TestFlight. Owner decision.
+6. **Decisions**: make the repo private (D-003); approve Sentry free plan or use EAS Observe; provide or approve the missing specs (D-007).
