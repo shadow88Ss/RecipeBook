@@ -1,0 +1,19 @@
+# Release Readiness
+
+Target: first internal release (iOS internal testing) of the approved release scope in `PRODUCT_COMPLETION_MATRIX.md`.
+
+**Overall: NOT READY** (2026-11-30).
+
+| Gate | Status | Evidence / blocker |
+|---|---|---|
+| Build passes (API + mobile) | PASS (offline) | API typecheck/lint/build, mobile typecheck/lint, iOS bundle — 2026-11-30 |
+| Tests pass | PASS (offline) | API 1176 pass / 14 skipped; mobile 214 pass |
+| CI pipeline green on GitHub | Pending | First run on push of this setup |
+| DEV deploy matches latest commit | FAIL | D-001 |
+| DEV database migrations and data current | Unknown | D-002 |
+| All release features Built and DEV-verified | FAIL | Matrix rows 5, 7, 8, 18, 22 |
+| Phone verification of release features | Partial | 12D/12E only |
+| Security & privacy sign-off | FAIL | D-003 public repo; export/deletion missing |
+| Open critical/high defects | 3 high | D-001, D-002, D-003 |
+| EAS internal build | Not possible yet | D-004 |
+| Production environment | Does not exist | Creating it needs owner approval |

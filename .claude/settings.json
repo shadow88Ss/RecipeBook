@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(npm ci*)",
+      "Bash(npm run typecheck*)",
+      "Bash(npm run lint*)",
+      "Bash(npm run build*)",
+      "Bash(npm test*)",
+      "Bash(npx vitest*)",
+      "Bash(npx jest*)",
+      "Bash(npx tsc*)",
+      "Bash(npx expo export*)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git add*)",
+      "Bash(git commit*)",
+      "Bash(git fetch*)",
+      "Bash(git worktree*)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Read(**/.env.production*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push origin claude/new-session-f6oon7*)",
+      "Bash(git push origin claude/beautiful-goldberg-a8tbod*)",
+      "Bash(eas submit*)",
+      "Bash(npx eas submit*)",
+      "Bash(eas build --profile production*)",
+      "Bash(npx eas build --profile production*)"
+    ],
+    "ask": [
+      "mcp__Supabase__apply_migration",
+      "mcp__Supabase__create_project",
+      "mcp__Supabase__delete_branch",
+      "mcp__Supabase__merge_branch",
+      "mcp__Supabase__pause_project",
+      "mcp__Render__create_web_service",
+      "mcp__Render__create_postgres",
+      "mcp__Render__create_static_site",
+      "mcp__Render__create_cron_job",
+      "mcp__Expo__build_submit"
+    ]
+  }
+}

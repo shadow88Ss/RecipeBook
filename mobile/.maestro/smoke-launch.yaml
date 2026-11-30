@@ -1,0 +1,12 @@
+# Maestro smoke flow: the app launches and shows sign-in (signed-out state).
+# Runs on an installed preview/development build. App id depends on the build
+# environment; development builds use com.myrecipebook.app.dev.
+appId: ${APP_ID || "com.myrecipebook.app.dev"}
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Sign in"
+    timeout: 20000
+- assertVisible: "Sign in"
+- takeScreenshot: smoke-launch
