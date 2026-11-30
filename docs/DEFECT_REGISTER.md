@@ -6,7 +6,7 @@ Rules (owner, 2026-11-30): a defect is closed only with verification evidence at
 
 | ID | Found | Sev | Status | Owner | Fix commit | Verification | Summary |
 |---|---|---|---|---|---|---|---|
-| D-001 | 2026-11-30 | high | open (owner step) | devops-release | — | DEV: Render connector shows live 395b2ee, branch `claude/project-thread-keonmk` | Render DEV runs an old commit; 13B never deployed. |
+| D-001 | 2026-11-30 | high | fixed (DEV) | devops-release | 908de2b (contains 13B e0f0f42) | DEV: owner set Render branch to `claude/project-thread-qnj5ra`; deploy `dep-dc6q7tbl550s73b5a200` live 2026-11-30 16:28Z on commit 908de2b (Render connector); API started (`API listening`, jwks). Smoke: CI run on the next push. 13B behaviour on a phone still needs the owner's iPhone check (tracked under Layer 13B, not this defect). | Render DEV ran an old commit; 13B never deployed. |
 | D-002 | 2026-11-30 | high | open (owner step) | db-engineer | — | Connector shows only an empty project | Supabase connector is not connected to the real DEV database. |
 | D-003 | 2026-11-30 | high | open (owner step) | security-auditor | — | GitHub API: `visibility: public` | Repository is public. |
 | D-004 | 2026-11-30 | medium | open (owner step) | devops-release | — | No `extra.eas.projectId` | No EAS project linked; iOS cloud builds impossible yet. |
