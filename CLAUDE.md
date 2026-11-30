@@ -23,7 +23,8 @@ Agent definitions live in `.claude/agents/`: tech-lead (orchestrator), backend-d
 ## Branches
 - Never push to the default branch `claude/new-session-f6oon7` or to `claude/beautiful-goldberg-a8tbod` (the approved line) without the owner's words approving it. Never force-push, rebase or reset shared branches.
 - Work on the session's own `claude/*` branch. The current integration branch is `claude/project-thread-qnj5ra`; it contains every other branch.
-- No pull request unless the owner asks.
+- Agents may open pull requests (owner-approved 2026-11-30). Agents never merge into the authoritative branch (`claude/beautiful-goldberg-a8tbod`) or the default branch; the owner merges.
+- One owner per task, one branch (or worktree) per task. Before starting, check open PRs and the defect register's Owner column so two agents never change the same files at once. Integrate onto `claude/project-thread-qnj5ra` only after CI is green.
 
 ## Quality gate (run before any push that claims "done")
 API (`api/`):
@@ -43,12 +44,27 @@ Mobile (`mobile/`):
 npm ci && npm run typecheck && npm run lint && npx jest --ci
 EXPO_PUBLIC_APP_ENV=development EXPO_PUBLIC_API_BASE_URL=https://api.ci.invalid EXPO_PUBLIC_SUPABASE_URL=https://ci.supabase.invalid EXPO_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_ci_placeholder npx expo export --platform ios --output-dir /tmp/expo-export
 ```
-GitHub Actions (`.github/workflows/ci.yml`) runs the same gate on every push.
+GitHub Actions (`.github/workflows/ci.yml`) runs the same gate on every push to a `claude/*` branch and on every pull request.
 
 ## Definition of done
 A feature or fix is done only when: requirements are met; build passes; relevant tests pass (with a regression test for every fix); it is deployed to DEV and the live commit is checked; and QA (not the author) confirmed the behaviour. Label evidence honestly: offline, DEV live, or phone (only if the owner tested on a device). Never weaken, skip or delete tests, suppress errors, or report results that did not happen.
 
+## Verification levels (always label which one)
+- **Automated**: local tests and GitHub Actions CI.
+- **DEV**: checked against the deployed DEV API or DEV database (smoke job, connectors, live imports).
+- **iPhone**: the owner tested on a physical device. Only the owner can provide this.
+A defect whose fix needs a physical-device check stays open (status `awaiting iPhone check`) until the owner confirms it, however green the automated results are.
+
+## Governance (owner rules, 2026-11-30)
+- Every change must pass CI before it is eligible for deployment; the deploy job runs only after the API and mobile jobs pass.
+- Protect historical nutrition records and existing user data: no rewriting of logged meals, snapshots, measurements or audit rows; data loads are insert-only with a dry run first.
+- Minimum permissions for every integration (service-scoped Render deploy hook, not an account API key; least-privilege workflow `permissions`).
+- Credentials only in approved secret stores (GitHub Actions secrets, Render env vars, EAS secrets). Never in source, logs, reports or chat. DEV and future production credentials are separate; production secrets are never added to DEV stores or given to development agents.
+- The defect register records severity, owner, root cause, fix commit and verification evidence (with its level) for every defect.
+
 ## Owner approval required (stop and ask)
+- Database migrations and RLS changes (even on DEV), and applying data loads to DEV after their dry run
+- Nutrition calculation policies (how amounts, servings, nutrients or food mappings are calculated or assumed)
 - Any production deploy or production database action
 - Destructive database operations (DROP, TRUNCATE, broad DELETE/UPDATE)
 - New paid services or higher spend limits

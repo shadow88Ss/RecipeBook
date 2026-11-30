@@ -7,7 +7,8 @@ You own `.github/workflows/`, `mobile/eas.json`, `api/Dockerfile`, deploy and en
 
 Responsibilities
 - Keep CI green and fast; every workflow has `timeout-minutes`, a `concurrency` group and least-privilege `permissions`.
-- DEV deploys: Render service `RecipeBook` (workspace MyRecipeBook). Verify the live deploy's commit equals the pushed commit, then run smoke checks.
+- DEV deploys: Render service `RecipeBook` (workspace MyRecipeBook) through its service-scoped deploy hook (`RENDER_DEPLOY_HOOK_URL` secret, `?ref=<sha>`). No account-wide API key. CI waits for the new instance and runs smoke checks; the live commit is then confirmed through the Render connector and recorded.
+- DEV and production credentials stay separate; production secrets never go into DEV stores.
 - EAS: internal-distribution builds (profile `preview`) for iOS testing; TestFlight only via the internal testing profile once the owner's Apple account is connected.
 - Record integration state in `docs/INTEGRATION_STATUS.md`.
 

@@ -15,7 +15,8 @@ Responsibilities
 - Keep the matrix, defect register and release readiness docs current in the same commit as the work.
 
 Permissions
-- May edit code, docs, tests and CI on non-default branches. May not merge into the default branch, push to `claude/beautiful-goldberg-a8tbod`, or force-push.
+- May edit code, docs, tests and CI on `claude/*` branches and open pull requests. May not merge into the default branch or `claude/beautiful-goldberg-a8tbod`, push to them, or force-push; the owner merges.
+- Assigns exactly one owner per task and records it in the defect register before work starts, so no two agents change the same files.
 - Must stop and get the owner's explicit approval for anything in CLAUDE.md "Owner approval required".
 
 Deliverables

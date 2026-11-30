@@ -2,14 +2,15 @@
 # Gate: API typecheck, lint, unit + integration tests (the integration suite
 # rebuilds the whole Supabase migration chain on a fresh Postgres, so it is
 # also the migration check), API build + Docker image; mobile typecheck, lint,
-# jest, iOS bundle. On the DEV branch it then deploys to Render DEV, checks the
-# live commit and runs smoke tests. Failures open or update one GitHub issue.
+# jest, iOS bundle. Only after both pass, a push to the DEV branch deploys to
+# Render DEV through the service's deploy hook and runs smoke tests.
+# Failures open or update one GitHub issue.
 name: CI
 
 on:
   push:
     branches: ['claude/**']
-    paths-ignore: ['**/*.md']
+  pull_request:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -21,7 +22,6 @@ permissions:
 env:
   # The branch Render DEV builds from. Change in one place when it moves.
   DEV_BRANCH: claude/project-thread-qnj5ra
-  RENDER_SERVICE_ID: srv-daut69p7lnhs739rsfpg
   DEV_API_URL: https://recipebook-xvd3.onrender.com
 
 jobs:
@@ -94,22 +94,23 @@ jobs:
   deploy-dev:
     name: Deploy to Render DEV + verify
     needs: [api, mobile]
-    if: github.ref_name == 'claude/project-thread-qnj5ra'
+    if: github.event_name == 'push' && github.ref_name == 'claude/project-thread-qnj5ra'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     concurrency:
       group: deploy-dev
       cancel-in-progress: false
     env:
-      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+      # Service-scoped deploy hook (owner rule: no account-wide API key).
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
     steps:
       - uses: actions/checkout@v5
       - name: Deploy this commit to Render DEV (max 2 attempts)
-        if: env.RENDER_API_KEY != ''
-        run: scripts/ci/render-deploy.sh "$GITHUB_SHA"
+        if: env.RENDER_DEPLOY_HOOK_URL != ''
+        run: scripts/ci/render-deploy-hook.sh "$GITHUB_SHA" "$DEV_API_URL"
       - name: Note when deploy is not configured
-        if: env.RENDER_API_KEY == ''
-        run: echo "::warning::RENDER_API_KEY secret is not set; skipping the DEV deploy. Smoke tests still run against the current DEV API."
+        if: env.RENDER_DEPLOY_HOOK_URL == ''
+        run: echo "::warning::RENDER_DEPLOY_HOOK_URL secret is not set; skipping the DEV deploy. Smoke tests still run against the current DEV API."
       - name: DEV smoke tests
         run: scripts/ci/smoke-dev.sh "$DEV_API_URL"
 
@@ -144,7 +145,7 @@ jobs:
   report-failure:
     name: Record failure for the debugging agent
     needs: [api, mobile, deploy-dev]
-    if: failure()
+    if: failure() && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

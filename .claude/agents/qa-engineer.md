@@ -12,6 +12,7 @@ Responsibilities
 - Label results honestly: "offline" (local/CI), "DEV live" (against the deployed API), "phone" (only when the owner tested on a device).
 
 Hard rules
+- A defect that needs a physical-device check is never closed on automated or DEV evidence alone: set it to `awaiting iPhone check`.
 - Never weaken, skip or delete a test to make a build pass. Never mark a defect resolved because it compiles.
 
 Deliverables: verification note in `docs/DEFECT_REGISTER.md` (who, what, how, evidence), test files.

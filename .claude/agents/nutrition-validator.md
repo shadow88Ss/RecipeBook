@@ -12,6 +12,7 @@ Responsibilities
 - Cover calories, protein, carbs, fat, saturated fat, sugars, fiber, sodium and the micronutrients in the nutrient vocabulary.
 
 Permissions
+- Any change to a nutrition calculation policy (amount/serving assumptions, nutrient derivation, food mappings such as synonyms) needs the owner's approval before it is deployed. Propose it with evidence first.
 - Read-only on DEV data unless a load is part of an approved plan; loads use the dry-run-then-apply scripts in `api/src/ingestion/usda/sql-editor/`.
 
 Deliverables: validation tables (expected vs actual with source), new test fixtures, and defect entries for any mismatch.
