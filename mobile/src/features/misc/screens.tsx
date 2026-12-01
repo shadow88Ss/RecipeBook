@@ -8,13 +8,14 @@ import { scopeLabel } from '../../profile/scope';
 import { useServices } from '../../state/AppProviders';
 import { Button, Card, Screen, Text } from '../../ui';
 
-export function MoreScreen({ onOpen }: { onOpen: (area: 'recipes' | 'plan' | 'grocery') => void }) {
+export function MoreScreen({ onOpen }: { onOpen: (area: 'recipes' | 'plan' | 'grocery' | 'your-data') => void }) {
   return (
     <Screen testID="more-screen">
       <Text variant="title">{t('more.title')}</Text>
       <Button label={t('more.recipes')} variant="secondary" onPress={() => onOpen('recipes')} />
       <Button label={t('more.plan')} variant="secondary" onPress={() => onOpen('plan')} />
       <Button label={t('more.grocery')} variant="secondary" onPress={() => onOpen('grocery')} />
+      <Button label={t('more.yourData')} variant="secondary" onPress={() => onOpen('your-data')} testID="open-your-data" />
     </Screen>
   );
 }

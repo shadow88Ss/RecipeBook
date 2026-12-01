@@ -14,7 +14,7 @@ import { useServices } from '../state/AppProviders';
 import type { OAuthResult, SignInResult } from './authService';
 
 export type AuthStatus = 'restoring' | 'signed_out' | 'signed_in';
-export type AuthNotice = 'session_expired' | null;
+export type AuthNotice = 'session_expired' | 'account_deleted' | null;
 
 export interface AuthContextValue {
   status: AuthStatus;
@@ -24,6 +24,8 @@ export interface AuthContextValue {
   signInWithPassword(email: string, password: string): Promise<SignInResult>;
   signInWithOAuth(provider: OAuthProvider): Promise<OAuthResult>;
   signOut(): Promise<void>;
+  /** After the server deleted the account: wipe the local session and cached data, then show sign-in with a notice. */
+  endDeletedAccountSession(): Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -120,9 +122,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState(fromSession(null));
   }, [authService, queryClient]);
 
+  const endDeletedAccountSession = useCallback(async () => {
+    // The user no longer exists on the server, so only the local session is cleared.
+    await authService.clearLocalSession();
+    queryClient.clear();
+    setNotice('account_deleted');
+    setState(fromSession(null));
+  }, [authService, queryClient]);
+
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, notice, signInWithPassword, signInWithOAuth, signOut }),
-    [state, notice, signInWithPassword, signInWithOAuth, signOut],
+    () => ({ ...state, notice, signInWithPassword, signInWithOAuth, signOut, endDeletedAccountSession }),
+    [state, notice, signInWithPassword, signInWithOAuth, signOut, endDeletedAccountSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -48,6 +48,7 @@ export function SignInScreen() {
       <Text variant="heading">{t('auth.signIn.title')}</Text>
       <Text variant="muted">{t('auth.signIn.subtitle')}</Text>
       {notice === 'session_expired' ? <Notice testID="session-expired">{t('auth.sessionExpired')}</Notice> : null}
+      {notice === 'account_deleted' ? <Notice testID="account-deleted">{t('auth.accountDeleted')}</Notice> : null}
       <Input
         label={t('auth.email')}
         value={email}

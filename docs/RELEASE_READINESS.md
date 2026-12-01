@@ -13,7 +13,7 @@ Target: first internal release (iOS internal testing) of the approved release sc
 | DEV database migrations and data current | Unknown | D-002 |
 | All release features Built and DEV-verified | FAIL | Matrix rows 5, 7, 8, 18, 22 |
 | Phone verification of release features | Partial | 12D/12E only |
-| Security & privacy sign-off | FAIL | D-003 public repo; export/deletion missing |
+| Security & privacy sign-off | FAIL | D-003 public repo; export/deletion built but not merged or on DEV; consent document text missing; D-009 |
 | Open critical/high defects | 3 high | D-001, D-002, D-003 |
 | EAS internal build | Not possible yet | D-004 |
 | Production environment | Does not exist | Creating it needs owner approval |

@@ -27,3 +27,12 @@ Sources: 00_Master §14–15; `33_Security_and_Privacy.md` §2.4, §4, §5 (whic
 1. Approve P1–P5 as the next privacy layer (schema + API + mobile).
 2. Deletion style: hard delete (recommended for a consumer app) or irreversible anonymization.
 3. Raw import retention duration (P7).
+
+## Status 2026-12-01 (branch `claude/privacy-account-controls`)
+safaa approved P1–P5 with hard delete on 2026-11-30. Built (automated verification only):
+- P1 account deletion: `DELETE /v1/account` with `{confirm:"DELETE"}` → `delete_my_account()` deletes every owned profile's data, recipes, import jobs, grants, nulls the account's id on audit rows (audit rows themselves are kept), deletes the account and the Supabase auth user, all in one transaction. Refuses with 409 if another account's data references it (D-009). Mobile: More → Your data → Delete account (type DELETE + password).
+- P3 export (account level, synchronous JSON): `GET /v1/account/export` → `export_my_account_data()`. Mobile shares it through the iOS share sheet. Guardian-initiated child export is not built.
+- P4 step-up: both need a sign-in within 5 minutes (`amr` timestamp in the JWT); the app re-signs in with the password first.
+- P5 consent: `account_consent` table, `GET/POST /v1/account/consents`; the app blocks until the current Terms and Privacy versions (2026-11-30) are accepted. **The document text itself is still needed from safaa**; the screen says so.
+- Not built: P2 profile deletion, P6–P8.
+- Migration `20261130120000_privacy_account_controls.sql` needs safaa's approval before it is applied to DEV, and must be applied **before** the PR is merged (the app skips the consent check only when the API has no consent route at all).
