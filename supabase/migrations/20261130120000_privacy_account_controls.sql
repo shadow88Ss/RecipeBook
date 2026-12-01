@@ -215,8 +215,8 @@ $$;
 
 revoke all on function audit_event_guard() from public;
 
-drop trigger trg_audit_event_prevent_mutation on audit_event;
-create trigger trg_audit_event_prevent_mutation
+-- Same trigger, now calling the guard (replaced in place, nothing dropped).
+create or replace trigger trg_audit_event_prevent_mutation
   before update or delete on audit_event
   for each row execute function audit_event_guard();
 
