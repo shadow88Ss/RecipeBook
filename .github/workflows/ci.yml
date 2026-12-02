@@ -2,7 +2,9 @@
 # Gate: API typecheck, lint, unit + integration tests (the integration suite
 # rebuilds the whole Supabase migration chain on a fresh Postgres, so it is
 # also the migration check), API build + Docker image; mobile typecheck, lint,
-# jest, iOS bundle. Only after both pass, a push to the DEV branch deploys to
+# jest, iOS bundle. Only after both pass, a push to the DEV branch that adds
+# migrations applies them to the DEV database (owner approval in the
+# dev-database environment), then deploys to
 # Render DEV through the service's deploy hook and runs smoke tests.
 # Failures open or update one GitHub issue.
 name: CI
@@ -91,10 +93,58 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_ci_placeholder
         run: npx expo export --platform ios --output-dir "$RUNNER_TEMP/expo-export"
 
+  migrations-changed:
+    name: Check for new database migrations
+    needs: [api]
+    if: github.event_name == 'push' && github.ref_name == 'claude/project-thread-qnj5ra'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"; echo "No usable previous commit; treating migrations as changed."; exit 0
+          fi
+          files=$(git diff --name-only --diff-filter=AM "$BEFORE" "$GITHUB_SHA" -- supabase/migrations/)
+          if [ -n "$files" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; echo "$files"; else echo "changed=false" >> "$GITHUB_OUTPUT"; fi
+
+  migrate-dev:
+    name: Apply approved migrations to DEV database
+    needs: [api, migrations-changed]
+    if: needs.migrations-changed.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The `dev-database` environment holds DEV_DB_PASSWORD (DEV only, never
+    # production) and requires the owner's approval before this job starts.
+    environment: dev-database
+    concurrency:
+      group: migrate-dev
+      cancel-in-progress: false
+    env:
+      DEV_SUPABASE_REF: psundpxqgiknxnjudmxv
+      DEV_SUPABASE_REGION: ap-southeast-1
+    steps:
+      - uses: actions/checkout@v5
+      - name: Apply pending migrations (each in its own transaction)
+        env:
+          DEV_DB_PASSWORD: ${{ secrets.DEV_DB_PASSWORD }}
+        run: scripts/ci/apply-dev-migrations.sh
+
   deploy-dev:
     name: Deploy to Render DEV + verify
-    needs: [api, mobile]
-    if: github.event_name == 'push' && github.ref_name == 'claude/project-thread-qnj5ra'
+    needs: [api, mobile, migrate-dev]
+    # Runs after the gate passes, and after migrate-dev succeeded or was not needed.
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref_name == 'claude/project-thread-qnj5ra'
+      && needs.api.result == 'success' && needs.mobile.result == 'success'
+      && (needs.migrate-dev.result == 'success' || needs.migrate-dev.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     concurrency:
@@ -144,7 +194,7 @@ jobs:
 
   report-failure:
     name: Record failure for the debugging agent
-    needs: [api, mobile, deploy-dev]
+    needs: [api, mobile, migrate-dev, deploy-dev]
     if: failure() && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
