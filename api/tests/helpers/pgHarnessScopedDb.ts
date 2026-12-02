@@ -50,6 +50,17 @@ function asBodyValue(value: unknown): unknown {
   return Array.isArray(value) ? JSON.stringify(value) : value;
 }
 
+/** The payload of an already-verified test token, as JSON text. */
+function tokenClaimsJson(token: string): string {
+  const payload = token.split('.')[1];
+  if (!payload) return '{}';
+  try {
+    return Buffer.from(payload, 'base64url').toString('utf8');
+  } catch {
+    return '{}';
+  }
+}
+
 class PgHarnessScopedDbClient implements ScopedDbClient {
   constructor(
     private readonly pool: Pool,
@@ -61,6 +72,8 @@ class PgHarnessScopedDbClient implements ScopedDbClient {
     try {
       await client.query('begin');
       await client.query('select set_config($1, $2, true)', ['request.jwt.claim.sub', this.auth.accountId]);
+      // Like PostgREST: the verified token's claims, for auth.jwt() (e.g. `amr`).
+      await client.query('select set_config($1, $2, true)', ['request.jwt.claims', tokenClaimsJson(this.auth.accessToken)]);
       await client.query('set local role authenticated');
       const result = await fn(client);
       await client.query('commit');

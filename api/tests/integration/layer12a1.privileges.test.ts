@@ -11,10 +11,13 @@ import { rebuildTestDatabase } from '../helpers/testDb';
 
 const ALIGNMENT = '20261014120000_align_supabase_default_privileges.sql';
 
-// Every direct table privilege of `authenticated` (118: 117 from migrations
-// 1-46 + SELECT on food_source_record, Layer 12B.1). `anon` has none.
+// Every direct table privilege of `authenticated` (120: 117 from migrations
+// 1-46 + SELECT on food_source_record, Layer 12B.1, + SELECT, INSERT on
+// account_consent, privacy layer). `anon` has none.
 const AUTHENTICATED_TABLE_PRIVILEGES: Record<string, string> = {
   account: 'SELECT,INSERT,UPDATE',
+  // Privacy layer (20261130120000): own rows only (RLS); no UPDATE or DELETE.
+  account_consent: 'SELECT,INSERT',
   activity: 'SELECT,INSERT',
   ai_extraction: 'SELECT',
   auth_identity: 'SELECT,INSERT,UPDATE',
@@ -85,7 +88,10 @@ const AUTHENTICATED_EXECUTABLE = [
   'correct_meal_item(uuid,uuid,uuid,jsonb,text)',
   'create_recipe_version(uuid,uuid,uuid,jsonb)',
   'current_account_id()',
+  // Privacy layer (20261130120000): hard delete and export of the caller's own account.
+  'delete_my_account()',
   'enabled_provider_routes(provider_family,text)',
+  'export_my_account_data()',
   'external_provider_audit_history(uuid)',
   'external_provider_connection_counts()',
   'generate_grocery_list(uuid,uuid,jsonb)',
@@ -95,6 +101,7 @@ const AUTHENTICATED_EXECUTABLE = [
   'is_platform_admin()',
   'log_meal_items(uuid,uuid,jsonb)',
   'profile_access_scope(uuid)',
+  'recent_authentication(integer)',
   'save_url_import_recipe(uuid,uuid,jsonb)',
   'search_foods(text,text[],integer)',
   'url_recipe_import_source(uuid)',
@@ -146,10 +153,10 @@ describe('privilege model under Supabase default privileges', () => {
     expect(await tablePrivileges(pool, 'anon')).toEqual({});
   });
 
-  it('authenticated holds exactly the validated table privileges (118)', async () => {
+  it('authenticated holds exactly the validated table privileges (120)', async () => {
     const actual = await tablePrivileges(pool, 'authenticated');
     expect(actual).toEqual(AUTHENTICATED_TABLE_PRIVILEGES);
-    expect(Object.values(actual).join(',').split(',')).toHaveLength(118);
+    expect(Object.values(actual).join(',').split(',')).toHaveLength(120);
   });
 
   it('anon can execute only the two pure gtin helpers', async () => {
@@ -166,6 +173,9 @@ describe('privilege model under Supabase default privileges', () => {
       'grocery_list_writable(uuid,uuid)',
       'grocery_shopping_writable(uuid,uuid)',
       'publish_product_label_version(uuid,product_nutrition_source,text,date,jsonb,jsonb)',
+      // privacy layer internals
+      'privacy_profile_tables()',
+      'audit_event_guard()',
     ];
     for (const helper of helpers) {
       for (const role of ['anon', 'authenticated']) {

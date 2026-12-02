@@ -18,6 +18,7 @@ export default function AppLayout() {
       <Stack.Screen name="plan-item" options={{ title: t('more.plan') }} />
       <Stack.Screen name="grocery" options={{ title: t('more.grocery') }} />
       <Stack.Screen name="shopping" options={{ title: t('more.grocery') }} />
+      <Stack.Screen name="your-data" options={{ title: t('more.yourData') }} />
     </Stack>
   );
 }

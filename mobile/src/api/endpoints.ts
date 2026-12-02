@@ -3,6 +3,7 @@
 // server decides whether the caller may use it.
 
 import type { ApiClient } from './client';
+import { accountExportSchema, consentStatusSchema, noContentSchema, type AccountExport, type ConsentRef, type ConsentStatus } from './contracts/account';
 import {
   foodDetailSchema,
   foodPreviewSchema,
@@ -348,4 +349,24 @@ export function addManualItem(api: ApiClient, profileId: string, listId: string,
 /** Removes a manual item (revoked and kept as history, never deleted). */
 export function removeManualItem(api: ApiClient, profileId: string, listId: string, manualId: string): Promise<ShoppingView> {
   return api.request(`${groceryListsPath(profileId)}/${encodeURIComponent(listId)}/manual-items/${encodeURIComponent(manualId)}/revoke`, { method: 'POST', body: {}, schema: shoppingViewSchema });
+}
+
+// Privacy layer — the signed-in account itself (not a Profile).
+
+export function getConsents(api: ApiClient, signal?: AbortSignal): Promise<ConsentStatus> {
+  return api.request('/v1/account/consents', { schema: consentStatusSchema, signal });
+}
+
+export function acceptConsent(api: ApiClient, consent: ConsentRef): Promise<ConsentStatus> {
+  return api.request('/v1/account/consents', { method: 'POST', body: consent, schema: consentStatusSchema });
+}
+
+/** Needs a sign-in within the last 5 minutes (the server answers 403 otherwise). */
+export function exportAccountData(api: ApiClient): Promise<AccountExport> {
+  return api.request('/v1/account/export', { schema: accountExportSchema, timeoutMs: 60_000 });
+}
+
+/** Permanently deletes the account and all its data. Needs a recent sign-in. */
+export async function deleteAccount(api: ApiClient): Promise<void> {
+  await api.request('/v1/account', { method: 'DELETE', body: { confirm: 'DELETE' }, schema: noContentSchema, timeoutMs: 60_000 });
 }

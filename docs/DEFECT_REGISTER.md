@@ -14,6 +14,7 @@ Rules (owner, 2026-11-30): a defect is closed only with verification evidence at
 | D-006 | 2026-11-30 | low | open | devops-release | — | — | `/health` has no commit id; the live commit is confirmed through the Render connector. |
 | D-007 | 2026-11-30 | medium | open (owner input) | tech-lead | — | — | Most specs named in 00_Master §26 are missing from the repo. |
 | D-008 | 2026-11-30 | medium | closed | qa-engineer → backend-dev | ad0a003 | Automated: regression test (old pattern 5/8 failures); fresh-cluster local run 1184 pass; CI API job green on ad0a003 | Test DB role race on a fresh Postgres cluster. Test-only; no device check needed. |
+| D-009 | 2026-12-01 | medium | open (by design, owner decision later) | backend-dev | — | Automated: `privacy.account.api.test.ts` shared-records case (rollback, nothing deleted) | Account deletion refuses (409) when the account's rows are referenced by another account's data (e.g. a recipe another account copied, or a shared child profile). Needs a support process or an anonymise rule before release. |
 
 ## Details
 

@@ -7,6 +7,7 @@ import { useAuth } from '../../src/auth/AuthProvider';
 import { AUTH_STORAGE_KEY } from '../../src/auth/supabaseAuth';
 import { createSecureSessionStorage } from '../../src/auth/secureStorage';
 import type { AppConfig } from '../../src/config';
+import { ConsentGate } from '../../src/features/account/ConsentGate';
 import { SignInScreen } from '../../src/features/auth/SignInScreen';
 import { SelectProfileScreen } from '../../src/features/profile/SelectProfileScreen';
 import { useProfiles } from '../../src/profile/ProfileProvider';
@@ -28,14 +29,19 @@ for (const component of ['View', 'Text', 'ScrollView', 'Pressable', 'ActivityInd
   if (!ReactNative[component]) throw new Error(`react-native does not export ${component}`);
 }
 
-/** Mirrors the root layout's guards without the native navigator, and reports
- * when AuthProvider has finished restoring the stored session. */
-function Gate({ app, onAuthSettled }: { app: ReactElement; onAuthSettled: () => void }) {
+/** Reports when AuthProvider has finished restoring the stored session. */
+function AuthSettled({ onAuthSettled }: { onAuthSettled: () => void }) {
+  const { status } = useAuth();
+  useEffect(() => {
+    if (status !== 'restoring') onAuthSettled();
+  }, [status, onAuthSettled]);
+  return null;
+}
+
+/** The consent gate (when enabled) sits above this, as in the root layout. */
+function Gate({ app }: { app: ReactElement }) {
   const auth = useAuth();
   const { selected } = useProfiles();
-  useEffect(() => {
-    if (auth.status !== 'restoring') onAuthSettled();
-  }, [auth.status, onAuthSettled]);
   const gate = navigationGate(auth.status, !!selected);
   if (gate === 'restoring') return <LoadingState />;
   if (gate === 'auth') return <SignInScreen />;
@@ -45,7 +51,12 @@ function Gate({ app, onAuthSettled }: { app: ReactElement; onAuthSettled: () => 
 
 export async function renderApp(
   app: ReactElement,
-  opts: { routes?: Record<string, (call: Call) => Response | Promise<Response>>; signedIn?: boolean; config?: Partial<AppConfig> } = {},
+  opts: {
+    routes?: Record<string, (call: Call) => Response | Promise<Response>>;
+    signedIn?: boolean;
+    config?: Partial<AppConfig>;
+    consentGate?: boolean;
+  } = {},
 ) {
   const store = memorySecureStore();
   if (opts.signedIn !== false) {
@@ -54,14 +65,26 @@ export async function renderApp(
   const server = fakeFetch(opts.routes ?? {});
   const services = createServices({ ...TEST_CONFIG, ...opts.config }, { secureStore: store, fetch: server.fetch, supabaseFetch: server.fetch });
   // gcTime Infinity: no garbage-collection timers, so Jest can exit when a test file ends.
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { gcTime: Infinity },
+    },
+  });
   let settle!: () => void;
   const authSettled = new Promise<void>((resolve) => {
     settle = resolve;
   });
   const utils = await render(
     <AppProviders services={services} queryClient={queryClient}>
-      <Gate app={app} onAuthSettled={settle} />
+      <AuthSettled onAuthSettled={settle} />
+      {opts.consentGate ? (
+        <ConsentGate>
+          <Gate app={app} />
+        </ConsentGate>
+      ) : (
+        <Gate app={app} />
+      )}
     </AppProviders>,
   );
   // Deterministic start state: return only once the session restore has
