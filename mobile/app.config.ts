@@ -24,6 +24,9 @@ const environment: AppEnvironment = result.config.environment;
 const suffix = environment === 'production' ? '' : `.${environment === 'development' ? 'dev' : 'staging'}`;
 const nameSuffix = environment === 'production' ? '' : environment === 'development' ? ' (Dev)' : ' (Staging)';
 
+// Expo project (EAS) — not a secret. Owner account ssdhanhanis-team.
+const EAS_PROJECT_ID = '89e9165c-ca4b-4e47-860e-ee52c0ed9f3d';
+
 const config: ExpoConfig = {
   name: `MyRecipeBook${nameSuffix}`,
   slug: 'myrecipebook',
@@ -71,7 +74,13 @@ const config: ExpoConfig = {
     ],
   ],
   experiments: { typedRoutes: false },
-  extra: { appEnvironment: environment },
+  // EAS Update (docs/EAS_SETUP_PLAN.md stage A). The runtime version is Expo
+  // Go's SDK runtime so the owner can open each published update in Expo Go
+  // on the iPhone. Before the first real (TestFlight) build, switch to a
+  // native policy such as "fingerprint" — a separate, deliberate decision.
+  runtimeVersion: 'exposdk:57.0.0',
+  updates: { url: `https://u.expo.dev/${EAS_PROJECT_ID}` },
+  extra: { appEnvironment: environment, eas: { projectId: EAS_PROJECT_ID } },
 };
 
 export default config;

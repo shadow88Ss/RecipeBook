@@ -210,9 +210,63 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: node scripts/ci/eas-setup.mjs
 
+  eas-update:
+    name: Publish app to Expo Go (EAS Update)
+    needs: [deploy-dev]
+    # After the DEV API is deployed from the DEV branch, publish the matching
+    # app JavaScript to EAS Update (channel "preview") so the owner can open it
+    # in Expo Go on the iPhone. Free plan; iOS only.
+    if: >-
+      !cancelled() && needs.deploy-dev.result == 'success'
+      && github.event_name == 'push' && github.ref_name == 'claude/project-thread-qnj5ra'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: eas-update
+      cancel-in-progress: false
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS_PROJECT_ID: 89e9165c-ca4b-4e47-860e-ee52c0ed9f3d
+      EAS_PROJECT_PAGE: https://expo.dev/accounts/ssdhanhanis-team/projects/myrecipebook
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - if: env.EXPO_TOKEN == ''
+        run: echo "::warning::EXPO_TOKEN secret is not set; skipping EAS Update."
+      - if: env.EXPO_TOKEN != ''
+        uses: actions/checkout@v5
+      - if: env.EXPO_TOKEN != ''
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - if: env.EXPO_TOKEN != ''
+        run: npm ci --no-audit --no-fund
+      - name: Public app values for the "preview" environment (not secrets)
+        if: env.EXPO_TOKEN != ''
+        run: |
+          set -euo pipefail
+          setvar() { npx --yes eas-cli@latest env:create --environment preview --name "$1" --value "$2" --visibility plaintext --scope project --force --non-interactive >/dev/null; }
+          setvar EXPO_PUBLIC_APP_ENV staging
+          setvar EXPO_PUBLIC_API_BASE_URL "$DEV_API_URL"
+          setvar EXPO_PUBLIC_SUPABASE_URL https://psundpxqgiknxnjudmxv.supabase.co
+          # Supabase publishable key: public by design (shipped in the app), not the service key.
+          setvar EXPO_PUBLIC_SUPABASE_ANON_KEY sb_publishable_mc7RzTGEaoowN08bHfUEKw_IvFom0Um
+      - name: Publish update
+        if: env.EXPO_TOKEN != ''
+        run: |
+          set -euo pipefail
+          npx --yes eas-cli@latest update --channel preview --environment preview --platform ios \
+            --message "DEV ${GITHUB_SHA::7}" --non-interactive --json > /tmp/update.json
+          group=$(node -e "const u=require('/tmp/update.json');console.log((Array.isArray(u)?u:[u])[0].group)")
+          echo "::notice title=Open in Expo Go (iPhone)::exp://u.expo.dev/$EAS_PROJECT_ID/group/$group"
+          echo "::notice title=Update page::$EAS_PROJECT_PAGE/updates/$group"
+
   report-failure:
     name: Record failure for the debugging agent
-    needs: [api, mobile, migrate-dev, deploy-dev]
+    needs: [api, mobile, migrate-dev, deploy-dev, eas-update]
     if: failure() && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
