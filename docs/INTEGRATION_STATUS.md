@@ -23,7 +23,7 @@ Checked 2026-11-30 from a Claude cloud session. "Connector" = a tool Claude can 
 | Name | Where | Set by | Used for |
 |---|---|---|---|
 | `RENDER_DEPLOY_HOOK_URL` | GitHub → Settings → Secrets and variables → Actions | owner | DEV deploy from CI (service-scoped) |
-| `EXPO_TOKEN` | same | owner | EAS builds from CI |
+| `EXPO_TOKEN` | same | owner (robot user, set 2026-12-06) | EAS Update publish (`eas-update` job) and builds from CI |
 | `DEV_DB_PASSWORD` | GitHub → Settings → Environments → `dev-database` (environment secret, required reviewer: owner) | owner | `migrate-dev` job applies approved migrations to the DEV database only (`scripts/ci/apply-dev-migrations.sh`). The DEV API never uses the DB password, so resetting it does not affect DEV. Never a production credential. |
 | API server env (Supabase URL/keys, provider keys) | Render service → Environment | owner (already set) | DEV API |
 | `EXPO_PUBLIC_*` (public) | EAS → project → Environment variables, "preview" | owner or Claude via EAS | mobile builds |

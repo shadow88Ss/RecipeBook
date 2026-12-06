@@ -17,6 +17,12 @@ Claude's steps: add `extra.eas.projectId`, `updates.url` and `runtimeVersion` to
 
 Limits: Expo Go cannot test features needing custom native code (none today) and is not how the final app ships.
 
+### Status (2026-12-06)
+- Owner created the Expo account (`ssdhanhanis-team`) and a robot token saved as `EXPO_TOKEN`; CI's `[eas-setup]` check confirmed it and found project `myrecipebook` (`89e9165c-ca4b-4e47-860e-ee52c0ed9f3d`).
+- `mobile/app.config.ts` has `extra.eas.projectId`, `updates.url` and `runtimeVersion: 'exposdk:57.0.0'` (Expo Go's runtime, so updates open in Expo Go). `expo-updates` ~57.0.24 added.
+- CI job `eas-update` runs after `deploy-dev` succeeds on the DEV branch: sets the 4 public `EXPO_PUBLIC_*` values in the EAS "preview" environment (publishable key only), publishes an iOS update to channel `preview`, and prints the Expo Go link as a notice.
+- Before stage B (real builds), change `runtimeVersion` to a native policy (e.g. fingerprint).
+
 ## Stage B — real iOS builds via TestFlight (needs Apple Developer Program, 99 USD/year)
 When native modules, push notifications, Sign in with Apple or App Store readiness are needed:
 1. Owner enrolls in the Apple Developer Program (owner approval: paid service).
