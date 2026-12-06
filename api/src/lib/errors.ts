@@ -16,6 +16,10 @@ export const ErrorCode = {
   INTERNAL_ERROR: 'INTERNAL_ERROR',
   /** Layer 11D — an external dependency could not answer (no detail given). */
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  /** Privacy P2 — a well-formed request the server will not carry out as
+   * asked (e.g. deleting an Account's last adult Profile; details.reason
+   * says what to do instead). */
+  UNPROCESSABLE: 'UNPROCESSABLE',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -29,6 +33,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   RATE_LIMITED: 429,
   INTERNAL_ERROR: 500,
   SERVICE_UNAVAILABLE: 503,
+  UNPROCESSABLE: 422,
 };
 
 /**
@@ -82,6 +87,10 @@ export class AppError extends Error {
 
   static internal(message = 'An unexpected error occurred.'): AppError {
     return new AppError(ErrorCode.INTERNAL_ERROR, message);
+  }
+
+  static unprocessable(message: string, details?: Record<string, unknown>): AppError {
+    return new AppError(ErrorCode.UNPROCESSABLE, message, details);
   }
 
   static unavailable(message = 'This service is temporarily unavailable.'): AppError {

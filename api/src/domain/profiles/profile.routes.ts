@@ -6,7 +6,7 @@ import { Router } from 'express';
 import { paginationQuerySchema, type PaginationQuery } from '../../lib/pagination';
 import { validate } from '../../middleware/validate';
 import { AppError } from '../../lib/errors';
-import { profileIdParamSchema, profilePatchSchema } from './profile.schemas';
+import { profileDeleteSchema, profileIdParamSchema, profilePatchSchema } from './profile.schemas';
 import type { ProfileService } from './profile.service';
 
 export function createProfileRouter(service: ProfileService): Router {
@@ -64,6 +64,28 @@ export function createProfileRouter(service: ProfileService): Router {
         const { profile_id } = req.params as unknown as { profile_id: string };
         const dto = await service.updateProfile(req.auth, profile_id, req.body);
         res.status(200).json(dto);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // DELETE /v1/profiles/:profile_id { confirm: "DELETE" } — privacy P2:
+  // hard delete of one Profile the caller's Account owns, with everything
+  // recorded on it (recent sign-in required). 204; 403 reauthentication /
+  // grant holder, 404 not owned, 409 shared records, 422 last adult Profile.
+  router.delete(
+    '/:profile_id',
+    validate({ params: profileIdParamSchema, body: profileDeleteSchema }),
+    async (req, res, next) => {
+      if (!req.auth) {
+        next(AppError.unauthenticated());
+        return;
+      }
+      try {
+        const { profile_id } = req.params as unknown as { profile_id: string };
+        await service.deleteProfile(req.auth, profile_id);
+        res.status(204).end();
       } catch (err) {
         next(err);
       }

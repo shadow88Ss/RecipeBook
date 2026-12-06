@@ -90,6 +90,8 @@ const AUTHENTICATED_EXECUTABLE = [
   'current_account_id()',
   // Privacy layer (20261130120000): hard delete and export of the caller's own account.
   'delete_my_account()',
+  // Privacy P2 (20261206120000): hard delete of one Profile the caller's account owns.
+  'delete_my_profile(uuid)',
   'enabled_provider_routes(provider_family,text)',
   'export_my_account_data()',
   'external_provider_audit_history(uuid)',

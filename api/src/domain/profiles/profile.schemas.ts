@@ -59,3 +59,7 @@ export const profilePatchSchema = z
     message: 'At least one of display_name or date_of_birth must be provided.',
   });
 export type ProfilePatch = z.infer<typeof profilePatchSchema>;
+
+/** Privacy P2 — DELETE /v1/profiles/:profile_id must name what it does, so a
+ * stray call cannot delete a Profile (same contract as DELETE /v1/account). */
+export const profileDeleteSchema = z.object({ confirm: z.literal('DELETE') }).strict();
