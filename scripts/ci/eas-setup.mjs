@@ -24,8 +24,10 @@ async function gql(query, variables = {}) {
   return body.data;
 }
 
+process.on('unhandledRejection', (e) => { console.log(`::error title=EAS setup failed::${e?.message ?? e}`); process.exit(1); });
+
 const me = await gql(`query { meActor { __typename id
-  accounts { id name apps(limit: 100, offset: 0) { id slug fullName } } } }`);
+  accounts { id name apps(limit: 50, offset: 0) { id slug fullName } } } }`);
 const actor = me.meActor;
 if (!actor) throw new Error('Token was not accepted (no actor).');
 const accounts = actor.accounts ?? [];
