@@ -194,6 +194,22 @@ jobs:
         if: env.EXPO_TOKEN != ''
         run: npx --yes eas-cli@latest build --profile preview --platform ios --non-interactive --no-wait
 
+  eas-setup:
+    name: EAS setup check (on request)
+    # Only on a "[eas-setup]" commit: checks EXPO_TOKEN and finds or creates the
+    # Expo project, printing its ID as a notice. No build, no spend.
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[eas-setup]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: node scripts/ci/eas-setup.mjs
+
   report-failure:
     name: Record failure for the debugging agent
     needs: [api, mobile, migrate-dev, deploy-dev]
