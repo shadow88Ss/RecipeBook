@@ -50,3 +50,16 @@ const PLAN_WRITE_SCOPES: readonly string[] = ['full_management', 'pediatric_weig
 export function canPlanMeals(scope: string): boolean {
   return PLAN_WRITE_SCOPES.includes(scope);
 }
+
+/**
+ * Privacy P2 — whether to offer "Delete this profile". Only the owning Account
+ * may delete a Profile (docs/30_API.md §34). The app does not keep account ids,
+ * so this is a display hint from what it does see: an adult Profile is shown
+ * with full_management only to its owner (profile_access_scope), so an adult
+ * Profile with any other scope is never the caller's. For a child Profile the
+ * scope comes from a guardian grant and says nothing about ownership, so the
+ * action is offered and the server answers 403/404 for a non-owner.
+ */
+export function mayOfferProfileDeletion(profile: { is_child: boolean; access_scope: string }): boolean {
+  return profile.is_child || profile.access_scope === 'full_management';
+}

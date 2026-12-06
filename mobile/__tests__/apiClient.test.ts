@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { createApiClient } from '../src/api/client';
-import { ApiError } from '../src/api/errors';
+import { ApiError, isRetryable } from '../src/api/errors';
 import { fakeFetch, json } from './helpers/fakeServer';
 
 const schema = z.object({ ok: z.boolean() });
@@ -86,6 +86,29 @@ describe('API client (§11, §13, §16)', () => {
     expect(onUnauthorized).not.toHaveBeenCalled();
     if (status === 429) expect(err.retryAfterSeconds).toBe(7);
     if (status === 400) expect(err.issues).toEqual([{ path: 'date' }]);
+  });
+
+  it('maps 422 UNPROCESSABLE to unprocessable (not retryable) and keeps only a machine-token details.reason', async () => {
+    const { api } = setup({
+      'DELETE /v1/thing': () => json(422, { error: { code: 'UNPROCESSABLE', message: 'last adult profile', requestId: 'r-422', details: { reason: 'use_account_deletion' } } }),
+      'GET /v1/ping': () => json(403, { error: { code: 'FORBIDDEN', message: 'x', requestId: 'r-403', details: { reason: 'Please sign in again at /srv' } } }),
+    });
+    const err = await failure(api.request('/v1/thing', { method: 'DELETE', body: { confirm: 'DELETE' }, schema }));
+    expect(err.kind).toBe('unprocessable');
+    expect(err.code).toBe('UNPROCESSABLE');
+    expect(err.reason).toBe('use_account_deletion');
+    expect(isRetryable(err)).toBe(false);
+    const free = await failure(api.request('/v1/ping', { schema }));
+    expect(free.kind).toBe('forbidden');
+    expect(free.reason).toBeNull();
+  });
+
+  it('handles an error code it does not know by its HTTP status', async () => {
+    const { api } = setup({ 'GET /v1/ping': () => json(418, { error: { code: 'SOME_FUTURE_CODE', message: 'x', requestId: 'r-418' } }) });
+    const err = await failure(api.request('/v1/ping', { schema }));
+    expect(err.kind).toBe('server');
+    expect(err.code).toBe('SOME_FUTURE_CODE');
+    expect(err.reason).toBeNull();
   });
 
   it('maps a network failure to offline', async () => {

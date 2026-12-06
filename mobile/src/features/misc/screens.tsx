@@ -4,7 +4,7 @@
 import { useAuth } from '../../auth/AuthProvider';
 import { t } from '../../i18n';
 import { useProfiles, useSelectedProfile } from '../../profile/ProfileProvider';
-import { scopeLabel } from '../../profile/scope';
+import { mayOfferProfileDeletion, scopeLabel } from '../../profile/scope';
 import { useServices } from '../../state/AppProviders';
 import { Button, Card, Screen, Text } from '../../ui';
 
@@ -20,7 +20,7 @@ export function MoreScreen({ onOpen }: { onOpen: (area: 'recipes' | 'plan' | 'gr
   );
 }
 
-export function ProfileSettingsScreen() {
+export function ProfileSettingsScreen({ onDeleteProfile }: { onDeleteProfile?: () => void }) {
   const { email, signOut } = useAuth();
   const { profiles, clearSelection } = useProfiles();
   const profile = useSelectedProfile();
@@ -38,6 +38,9 @@ export function ProfileSettingsScreen() {
       </Card>
       {profiles.length > 1 ? <Button label={t('profiles.switch')} variant="secondary" onPress={clearSelection} testID="switch-profile" /> : null}
       <Button label={t('auth.signOut')} onPress={() => void signOut()} testID="sign-out" />
+      {onDeleteProfile && mayOfferProfileDeletion(profile) ? (
+        <Button label={t('profile.delete.open')} variant="secondary" onPress={onDeleteProfile} accessibilityHint={t('profile.delete.hint')} testID="open-delete-profile" />
+      ) : null}
       <Text variant="small">{t('profile.environment', { env: config.environment })}</Text>
     </Screen>
   );

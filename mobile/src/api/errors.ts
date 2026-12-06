@@ -10,6 +10,7 @@ export type ApiErrorKind =
   | 'forbidden' // 403
   | 'not_found' // 404
   | 'conflict' // 409
+  | 'unprocessable' // 422 (UNPROCESSABLE: understood, but the server will not do it as asked)
   | 'rate_limited' // 429
   | 'unavailable' // 503
   | 'server' // 500 and anything else unexpected from the server
@@ -28,10 +29,12 @@ export class ApiError extends Error {
   readonly requestId: string | null;
   readonly retryAfterSeconds: number | null;
   readonly issues: ValidationIssue[];
+  /** `details.reason` when it is a short machine token (e.g. "reauthentication_required"); never server wording. */
+  readonly reason: string | null;
 
   constructor(
     kind: ApiErrorKind,
-    init: { status?: number | null; code?: string | null; requestId?: string | null; retryAfterSeconds?: number | null; issues?: ValidationIssue[] } = {},
+    init: { status?: number | null; code?: string | null; requestId?: string | null; retryAfterSeconds?: number | null; issues?: ValidationIssue[]; reason?: string | null } = {},
   ) {
     // The message is the kind only: nothing from the server body is kept as text.
     super(`api_error:${kind}`);
@@ -42,6 +45,7 @@ export class ApiError extends Error {
     this.requestId = init.requestId ?? null;
     this.retryAfterSeconds = init.retryAfterSeconds ?? null;
     this.issues = init.issues ?? [];
+    this.reason = init.reason ?? null;
   }
 }
 
@@ -61,6 +65,8 @@ export function kindForStatus(status: number): ApiErrorKind {
       return 'not_found';
     case 409:
       return 'conflict';
+    case 422:
+      return 'unprocessable';
     case 429:
       return 'rate_limited';
     case 503:
@@ -68,6 +74,14 @@ export function kindForStatus(status: number): ApiErrorKind {
     default:
       return 'server';
   }
+}
+
+const REASON_TOKEN = /^[a-z][a-z0-9_]{0,63}$/;
+
+/** Keeps `details.reason` only when it is a machine token; anything else (text, objects) is dropped. */
+export function parseReason(details: unknown): string | null {
+  const reason = details && typeof details === 'object' ? (details as { reason?: unknown }).reason : undefined;
+  return typeof reason === 'string' && REASON_TOKEN.test(reason) ? reason : null;
 }
 
 /** Whether a retry (by the user or the query layer) could plausibly succeed. */

@@ -7,7 +7,7 @@
 
 import type { z } from 'zod';
 
-import { ApiError, kindForStatus, type ValidationIssue } from './errors';
+import { ApiError, kindForStatus, parseReason, type ValidationIssue } from './errors';
 
 export type QueryValue = string | number | boolean | null | undefined;
 
@@ -134,6 +134,7 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
           requestId: typeof envelope?.requestId === 'string' ? envelope.requestId : responseId,
           retryAfterSeconds: Number.isFinite(retryAfter) ? retryAfter : null,
           issues: response.status === 400 ? parseIssues(envelope?.details) : [],
+          reason: parseReason(envelope?.details),
         });
         if (response.status === 401) {
           await deps.onUnauthorized();
