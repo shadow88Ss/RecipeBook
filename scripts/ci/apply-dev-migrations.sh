@@ -30,7 +30,7 @@ if [ -z "${PGHOST:-}" ]; then
   echo "::error::Could not connect to the DEV database pooler for project $REF (check the DEV_DB_PASSWORD secret)."
   exit 1
 fi
-echo "Connected to DEV project $REF via $PGHOST"
+echo "Connected to DEV project $REF via $PGHOST as $(psql -XAtqc 'select current_user')"
 
 q() { psql -X -v ON_ERROR_STOP=1 -Atq "$@"; }
 

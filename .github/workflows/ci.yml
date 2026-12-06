@@ -94,7 +94,7 @@ jobs:
         run: npx expo export --platform ios --output-dir "$RUNNER_TEMP/expo-export"
 
   migrations-changed:
-    name: Check for new database migrations
+    name: Check for new database migrations (or apply-script changes)
     needs: [api]
     if: github.event_name == 'push' && github.ref_name == 'claude/project-thread-qnj5ra'
     runs-on: ubuntu-latest
@@ -112,7 +112,9 @@ jobs:
           if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             echo "changed=true" >> "$GITHUB_OUTPUT"; echo "No usable previous commit; treating migrations as changed."; exit 0
           fi
-          files=$(git diff --name-only --diff-filter=AM "$BEFORE" "$GITHUB_SHA" -- supabase/migrations/)
+          # A change to the apply script also runs the job; with nothing pending it only
+          # connects and reports, which checks the DEV_DB_PASSWORD secret.
+          files=$(git diff --name-only --diff-filter=AM "$BEFORE" "$GITHUB_SHA" -- supabase/migrations/ scripts/ci/apply-dev-migrations.sh)
           if [ -n "$files" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; echo "$files"; else echo "changed=false" >> "$GITHUB_OUTPUT"; fi
 
   migrate-dev:
