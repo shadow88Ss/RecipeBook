@@ -5,6 +5,7 @@ import { Text } from 'react-native';
 import { ProfileSettingsScreen } from '../src/features/misc/screens';
 import { DeleteProfileScreen, profileAfterDeletion } from '../src/features/profile/DeleteProfileScreen';
 import { useProfiles } from '../src/profile/ProfileProvider';
+import { mayOfferProfileDeletion } from '../src/profile/scope';
 import { PROFILE_A, PROFILE_B, profileDto, profilePage } from './helpers/fixtures';
 import { json, sessionPayload, type Call } from './helpers/fakeServer';
 import { renderApp } from './helpers/renderApp';
@@ -182,8 +183,13 @@ describe('Delete this profile: entry point on the Profile tab', () => {
     return open;
   }
 
-  it('is offered for the account own adult profile and opens the delete screen', async () => {
-    const open = await renderSettings(profileDto(PROFILE_A, 'Sam'));
+  it('is not offered for the account last adult profile (account deletion is used instead)', async () => {
+    await renderSettings(profileDto(PROFILE_A, 'Sam'));
+    expect(screen.queryByTestId('open-delete-profile')).toBeNull();
+  });
+
+  it('opens the delete screen when pressed', async () => {
+    const open = await renderSettings(child(PROFILE_B, 'Kid', 'pediatric_weight_management'));
     await fireEvent.press(screen.getByTestId('open-delete-profile'));
     expect(open).toHaveBeenCalledTimes(1);
   });
@@ -196,6 +202,21 @@ describe('Delete this profile: entry point on the Profile tab', () => {
   it('is not offered for an adult profile shared read-only', async () => {
     await renderSettings(profileDto(PROFILE_A, 'Sam', 'view_only'));
     expect(screen.queryByTestId('open-delete-profile')).toBeNull();
+  });
+});
+
+describe('mayOfferProfileDeletion', () => {
+  const sam = { id: 'a', is_child: false, access_scope: 'full_management' };
+  const lee = { id: 'b', is_child: false, access_scope: 'full_management' };
+  const shared = { id: 'c', is_child: false, access_scope: 'view_only' };
+  it('offers an owned adult only when another owned adult remains', () => {
+    expect(mayOfferProfileDeletion(sam, [sam])).toBe(false);
+    expect(mayOfferProfileDeletion(sam, [sam, shared])).toBe(false);
+    expect(mayOfferProfileDeletion(sam, [sam, lee])).toBe(true);
+  });
+  it('never offers a shared adult; always offers a child', () => {
+    expect(mayOfferProfileDeletion(shared, [sam, lee, shared])).toBe(false);
+    expect(mayOfferProfileDeletion({ id: 'k', is_child: true, access_scope: 'pediatric_weight_management' }, [])).toBe(true);
   });
 });
 

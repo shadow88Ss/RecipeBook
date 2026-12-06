@@ -60,6 +60,13 @@ export function canPlanMeals(scope: string): boolean {
  * scope comes from a guardian grant and says nothing about ownership, so the
  * action is offered and the server answers 403/404 for a non-owner.
  */
-export function mayOfferProfileDeletion(profile: { is_child: boolean; access_scope: string }): boolean {
-  return profile.is_child || profile.access_scope === 'full_management';
+export function mayOfferProfileDeletion(
+  profile: { id: string; is_child: boolean; access_scope: string },
+  profiles: readonly { id: string; is_child: boolean; access_scope: string }[] = [],
+): boolean {
+  if (profile.is_child) return true;
+  if (profile.access_scope !== 'full_management') return false;
+  // The server refuses the account's last adult profile (422, use account
+  // deletion instead), so don't offer it when no other owned adult remains.
+  return profiles.some((p) => p.id !== profile.id && !p.is_child && p.access_scope === 'full_management');
 }

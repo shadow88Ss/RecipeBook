@@ -63,7 +63,13 @@
 -- the deletion: actor = caller, subject = the Profile id, payload only
 -- {"profile_kind": "adult"|"child"} — no name, birth date or health data.
 --
--- No existing table, column, policy, trigger or grant is changed.
+-- One existing grant and policy change (D-010, found by QA): `authenticated`
+-- could DELETE from profile directly through PostgREST under policy
+-- profile_delete_managed, skipping every rule above (owner check, step-up,
+-- last-adult rule, shared-records rollback, audit row). DELETE on profile is
+-- revoked and that policy dropped, so delete_my_profile() and
+-- delete_my_account() are the only ways to delete a profile. No API or app
+-- code deleted profiles directly. No table or column is changed.
 
 create function delete_my_profile(p_profile_id uuid)
 returns void
@@ -140,3 +146,7 @@ $$;
 revoke all on function delete_my_profile(uuid) from public;
 revoke all on function delete_my_profile(uuid) from anon;
 grant execute on function delete_my_profile(uuid) to authenticated;
+
+-- D-010: close the direct-delete path.
+drop policy if exists profile_delete_managed on profile;
+revoke delete on profile from authenticated;

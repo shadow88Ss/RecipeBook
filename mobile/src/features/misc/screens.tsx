@@ -38,7 +38,7 @@ export function ProfileSettingsScreen({ onDeleteProfile }: { onDeleteProfile?: (
       </Card>
       {profiles.length > 1 ? <Button label={t('profiles.switch')} variant="secondary" onPress={clearSelection} testID="switch-profile" /> : null}
       <Button label={t('auth.signOut')} onPress={() => void signOut()} testID="sign-out" />
-      {onDeleteProfile && mayOfferProfileDeletion(profile) ? (
+      {onDeleteProfile && mayOfferProfileDeletion(profile, profiles) ? (
         <Button label={t('profile.delete.open')} variant="secondary" onPress={onDeleteProfile} accessibilityHint={t('profile.delete.hint')} testID="open-delete-profile" />
       ) : null}
       <Text variant="small">{t('profile.environment', { env: config.environment })}</Text>

@@ -11,9 +11,9 @@ import { rebuildTestDatabase } from '../helpers/testDb';
 
 const ALIGNMENT = '20261014120000_align_supabase_default_privileges.sql';
 
-// Every direct table privilege of `authenticated` (120: 117 from migrations
+// Every direct table privilege of `authenticated` (119: 117 from migrations
 // 1-46 + SELECT on food_source_record, Layer 12B.1, + SELECT, INSERT on
-// account_consent, privacy layer). `anon` has none.
+// account_consent, privacy layer; − DELETE on profile, D-010, privacy P2). `anon` has none.
 const AUTHENTICATED_TABLE_PRIVILEGES: Record<string, string> = {
   account: 'SELECT,INSERT,UPDATE',
   // Privacy layer (20261130120000): own rows only (RLS); no UPDATE or DELETE.
@@ -58,7 +58,7 @@ const AUTHENTICATED_TABLE_PRIVILEGES: Record<string, string> = {
   product_label_version: 'SELECT',
   product_nutrient: 'SELECT',
   product_serving: 'SELECT',
-  profile: 'SELECT,INSERT,UPDATE,DELETE',
+  profile: 'SELECT,INSERT,UPDATE',
   provider_capability_definition: 'SELECT',
   raw_content: 'SELECT',
   recipe: 'SELECT,INSERT,UPDATE,DELETE',
@@ -155,10 +155,10 @@ describe('privilege model under Supabase default privileges', () => {
     expect(await tablePrivileges(pool, 'anon')).toEqual({});
   });
 
-  it('authenticated holds exactly the validated table privileges (120)', async () => {
+  it('authenticated holds exactly the validated table privileges (119)', async () => {
     const actual = await tablePrivileges(pool, 'authenticated');
     expect(actual).toEqual(AUTHENTICATED_TABLE_PRIVILEGES);
-    expect(Object.values(actual).join(',').split(',')).toHaveLength(120);
+    expect(Object.values(actual).join(',').split(',')).toHaveLength(119);
   });
 
   it('anon can execute only the two pure gtin helpers', async () => {
