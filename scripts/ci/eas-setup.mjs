@@ -24,25 +24,30 @@ async function gql(query, variables = {}) {
   return body.data;
 }
 
-process.on('unhandledRejection', (e) => { console.log(`::error title=EAS setup failed::${e?.message ?? e}`); process.exit(1); });
-
-const me = await gql(`query { meActor { __typename id
+async function main() {
+  const me = await gql(`query { meActor { __typename id
   accounts { id name apps(limit: 50, offset: 0) { id slug fullName } } } }`);
-const actor = me.meActor;
-if (!actor) throw new Error('Token was not accepted (no actor).');
-const accounts = actor.accounts ?? [];
-console.log(`::notice title=EXPO_TOKEN works::Token acts as a ${actor.__typename}; accounts: ${accounts.map((a) => a.name).join(', ')}`);
+  const actor = me.meActor;
+  if (!actor) throw new Error('Token was not accepted (no actor).');
+  const accounts = actor.accounts ?? [];
+  console.log(`::notice title=EXPO_TOKEN works::Token acts as a ${actor.__typename}; accounts: ${accounts.map((a) => a.name).join(', ')}`);
 
-const owner = accounts.find((a) => a.apps.some((p) => p.slug === SLUG)) ?? accounts[0];
-if (!owner) throw new Error('The token has no Expo account.');
-let app = owner.apps.find((p) => p.slug === SLUG);
-if (!app) {
-  const created = await gql(
-    `mutation ($accountId: ID!, $projectName: String!) {
+  const owner = accounts.find((a) => a.apps.some((p) => p.slug === SLUG)) ?? accounts[0];
+  if (!owner) throw new Error('The token has no Expo account.');
+  let app = owner.apps.find((p) => p.slug === SLUG);
+  if (!app) {
+    const created = await gql(
+      `mutation ($accountId: ID!, $projectName: String!) {
        app { createApp(appInput: { accountId: $accountId, projectName: $projectName }) { id fullName } } }`,
-    { accountId: owner.id, projectName: SLUG },
-  );
-  app = created.app.createApp;
-  console.log(`::notice title=Expo project created::${app.fullName}`);
+      { accountId: owner.id, projectName: SLUG },
+    );
+    app = created.app.createApp;
+    console.log(`::notice title=Expo project created::${app.fullName}`);
+  }
+  console.log(`::notice title=Expo project ID::${app.fullName ?? `@${owner.name}/${SLUG}`} id=${app.id}`);
 }
-console.log(`::notice title=Expo project ID::${app.fullName ?? `@${owner.name}/${SLUG}`} id=${app.id}`);
+
+main().catch((e) => {
+  console.log(`::error title=EAS setup failed::${e?.message ?? e}`);
+  process.exit(1);
+});
