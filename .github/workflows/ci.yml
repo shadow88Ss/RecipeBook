@@ -228,6 +228,13 @@ jobs:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       EAS_PROJECT_ID: 89e9165c-ca4b-4e47-860e-ee52c0ed9f3d
       EAS_PROJECT_PAGE: https://expo.dev/accounts/ssdhanhanis-team/projects/myrecipebook
+      # Public app values (not secrets). Set here too because app.config.ts
+      # validates them whenever EAS CLI reads the project config.
+      EXPO_PUBLIC_APP_ENV: staging
+      EXPO_PUBLIC_API_BASE_URL: https://recipebook-xvd3.onrender.com
+      EXPO_PUBLIC_SUPABASE_URL: https://psundpxqgiknxnjudmxv.supabase.co
+      # Supabase publishable key: public by design (shipped in the app), not the service key.
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_mc7RzTGEaoowN08bHfUEKw_IvFom0Um
     defaults:
       run:
         working-directory: mobile
@@ -249,11 +256,9 @@ jobs:
         run: |
           set -euo pipefail
           setvar() { npx --yes eas-cli@latest env:create --environment preview --name "$1" --value "$2" --visibility plaintext --scope project --force --non-interactive >/dev/null; }
-          setvar EXPO_PUBLIC_APP_ENV staging
-          setvar EXPO_PUBLIC_API_BASE_URL "$DEV_API_URL"
-          setvar EXPO_PUBLIC_SUPABASE_URL https://psundpxqgiknxnjudmxv.supabase.co
-          # Supabase publishable key: public by design (shipped in the app), not the service key.
-          setvar EXPO_PUBLIC_SUPABASE_ANON_KEY sb_publishable_mc7RzTGEaoowN08bHfUEKw_IvFom0Um
+          for n in EXPO_PUBLIC_APP_ENV EXPO_PUBLIC_API_BASE_URL EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY; do
+            setvar "$n" "${!n}"
+          done
       - name: Publish update
         if: env.EXPO_TOKEN != ''
         run: |
