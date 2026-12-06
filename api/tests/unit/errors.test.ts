@@ -10,6 +10,8 @@ describe('AppError', () => {
     expect(AppError.conflict('x').httpStatus).toBe(409);
     expect(AppError.rateLimited().httpStatus).toBe(429);
     expect(AppError.internal().httpStatus).toBe(500);
+    expect(AppError.unprocessable('x').httpStatus).toBe(422);
+    expect(AppError.unavailable().httpStatus).toBe(503);
   });
 
   it('sets the matching error code', () => {

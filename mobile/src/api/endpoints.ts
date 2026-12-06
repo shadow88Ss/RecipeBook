@@ -370,3 +370,13 @@ export function exportAccountData(api: ApiClient): Promise<AccountExport> {
 export async function deleteAccount(api: ApiClient): Promise<void> {
   await api.request('/v1/account', { method: 'DELETE', body: { confirm: 'DELETE' }, schema: noContentSchema, timeoutMs: 60_000 });
 }
+
+/**
+ * Privacy P2 (docs/30_API.md §34) — permanently deletes one Profile the
+ * signed-in Account owns, and everything recorded on it. Needs a recent
+ * sign-in. 403 (reason reauthentication_required, or not the owner), 404,
+ * 409 profile_has_shared_records, 422 use_account_deletion (last adult Profile).
+ */
+export async function deleteProfile(api: ApiClient, profileId: string): Promise<void> {
+  await api.request(`/v1/profiles/${encodeURIComponent(profileId)}`, { method: 'DELETE', body: { confirm: 'DELETE' }, schema: noContentSchema, timeoutMs: 60_000 });
+}
