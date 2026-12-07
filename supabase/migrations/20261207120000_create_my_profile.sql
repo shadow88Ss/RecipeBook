@@ -75,8 +75,13 @@
 --    No API or app code inserts into profile or guardian_authorization
 --    (checked 2026-12-07: api/src, mobile/src).
 --    Behaviour change to note: a guardian who revokes their own grant can
---    no longer re-grant it from the client (no INSERT); re-authorization
---    becomes part of the future guardian workflow (33 §2.5).
+--    no longer create a new grant from the client (no INSERT). This
+--    migration alone does NOT make re-granting impossible: the revoked row
+--    could still be reactivated by a direct UPDATE that clears revoked_at
+--    (D-016). 20261207130000_profile_guardian_hardening.sql makes revocation
+--    one-way (no client UPDATE; trigger refuses any change to a revoked
+--    row), and only after it is re-granting from the client impossible;
+--    re-authorization becomes part of the future guardian workflow (33 §2.5).
 
 create function create_my_profile(
   p_display_name text,
