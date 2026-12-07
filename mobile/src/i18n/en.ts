@@ -593,7 +593,7 @@ export const en = {
   'yourData.delete.profilesError': 'Could not load the profiles on this account, so deletion is not available right now.',
   'yourData.delete.oneProfile.body': 'Only want to remove one profile? Go to Profile > Delete this profile.',
   'yourData.delete.oneProfile.open': 'Remove one profile instead',
-  'yourData.delete.oneProfile.hint': 'Opens the Profile tab, where you can delete a single profile and keep your account.',
+  'yourData.delete.oneProfile.hint': 'Opens a screen where you can delete a single profile and keep your account.',
   'yourData.delete.understand': 'I understand all {{count}} profiles will be deleted',
   'yourData.delete.typeLabel': 'Type DELETE ACCOUNT to confirm',
   'yourData.delete.submit': 'Delete my account forever',
