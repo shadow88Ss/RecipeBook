@@ -20,3 +20,16 @@ export type Profile = z.infer<typeof profileSchema>;
 
 export const profilePageSchema = pageSchema(profileSchema);
 export type ProfilePage = z.infer<typeof profilePageSchema>;
+
+/**
+ * POST /v1/profiles request (Add a profile). `kind` decides is_child on the
+ * server and the account comes from the token, so neither is ever sent. A
+ * child needs a date of birth and the guardian's consent; an adult never
+ * sends consent.
+ */
+export type ProfileCreate =
+  | { kind: 'adult'; display_name: string; date_of_birth?: string }
+  | { kind: 'child'; display_name: string; date_of_birth: string; guardian_consent: true };
+
+/** The 201 answer is the same Profile DTO as a GET /v1/profiles item. */
+export const profileCreatedSchema = profileSchema;

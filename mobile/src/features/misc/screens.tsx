@@ -20,7 +20,7 @@ export function MoreScreen({ onOpen }: { onOpen: (area: 'recipes' | 'plan' | 'gr
   );
 }
 
-export function ProfileSettingsScreen({ onDeleteProfile }: { onDeleteProfile?: () => void }) {
+export function ProfileSettingsScreen({ onAddProfile, onDeleteProfile }: { onAddProfile?: () => void; onDeleteProfile?: () => void }) {
   const { email, signOut } = useAuth();
   const { profiles, clearSelection } = useProfiles();
   const profile = useSelectedProfile();
@@ -37,6 +37,7 @@ export function ProfileSettingsScreen({ onDeleteProfile }: { onDeleteProfile?: (
         </Text>
       </Card>
       {profiles.length > 1 ? <Button label={t('profiles.switch')} variant="secondary" onPress={clearSelection} testID="switch-profile" /> : null}
+      {onAddProfile ? <Button label={t('profile.add.open')} variant="secondary" onPress={onAddProfile} accessibilityHint={t('profile.add.hint')} testID="open-add-profile" /> : null}
       <Button label={t('auth.signOut')} onPress={() => void signOut()} testID="sign-out" />
       {onDeleteProfile && mayOfferProfileDeletion(profile, profiles) ? (
         <Button label={t('profile.delete.open')} variant="secondary" onPress={onDeleteProfile} accessibilityHint={t('profile.delete.hint')} testID="open-delete-profile" />
