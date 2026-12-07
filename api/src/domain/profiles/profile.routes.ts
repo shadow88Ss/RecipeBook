@@ -6,10 +6,11 @@ import { Router } from 'express';
 import { paginationQuerySchema, type PaginationQuery } from '../../lib/pagination';
 import { validate } from '../../middleware/validate';
 import { AppError } from '../../lib/errors';
-import { profileDeleteSchema, profileIdParamSchema, profilePatchSchema } from './profile.schemas';
+import { idempotency, InMemoryIdempotencyStore, type IdempotencyStore } from '../../lib/idempotency';
+import { profileCreateSchema, profileDeleteSchema, profileIdParamSchema, profilePatchSchema, type ProfileCreate } from './profile.schemas';
 import type { ProfileService } from './profile.service';
 
-export function createProfileRouter(service: ProfileService): Router {
+export function createProfileRouter(service: ProfileService, idempotencyStore: IdempotencyStore = new InMemoryIdempotencyStore()): Router {
   const router = Router();
 
   // GET /v1/profiles — every Profile legitimately available to the
@@ -25,6 +26,24 @@ export function createProfileRouter(service: ProfileService): Router {
     try {
       const page = await service.listAccessibleProfiles(req.auth, req.query as unknown as PaginationQuery);
       res.status(200).json(page);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // POST /v1/profiles — "Add a profile": one adult or child Profile owned by
+  // the caller's Account (create_my_profile()). 201 with the standard DTO.
+  // Optional Idempotency-Key header (30_API.md §12): a retried request with
+  // the same key and body replays the first 201 instead of adding a second
+  // profile. Never logs the name or date of birth.
+  router.post('/', validate({ body: profileCreateSchema }), idempotency(idempotencyStore), async (req, res, next) => {
+    if (!req.auth) {
+      next(AppError.unauthenticated());
+      return;
+    }
+    try {
+      const dto = await service.createProfile(req.auth, req.body as ProfileCreate);
+      res.status(201).json(dto);
     } catch (err) {
       next(err);
     }

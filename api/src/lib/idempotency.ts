@@ -1,8 +1,7 @@
 // Layer 4A §12 — reusable idempotency foundation.
 //
-// This is infrastructure only: no route in Layer 4A requires an
-// Idempotency-Key yet (import endpoints, which are the first real caller,
-// are explicitly out of scope here — 30_API.md §7 and Layer 4A spec §12).
+// Infrastructure, opted into per route. First caller: POST /v1/profiles
+// ("Add a profile"). No route requires the header.
 // A future write endpoint that needs retry-safety opts in by adding the
 // `idempotency(store)` middleware to its route and reading
 // `req.idempotency` if present.
@@ -63,6 +62,11 @@ function compositeKey(accountId: string, route: string, idempotencyKey: string):
  * collide with, inspect, or replay another Account's idempotency record.
  */
 export function idempotency(store: IdempotencyStore) {
+  /** Keys whose first request is still running (this process). A second
+   * request with the same key while the first is in flight is refused with
+   * 409 instead of running the write twice. */
+  const inFlight = new Set<string>();
+
   return async function idempotencyMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
     const headerValue = req.header(IDEMPOTENCY_KEY_HEADER);
     if (!headerValue) {
@@ -83,6 +87,7 @@ export function idempotency(store: IdempotencyStore) {
         next(
           AppError.conflict('This Idempotency-Key was already used with a different request body.', {
             idempotencyKey: headerValue,
+            reason: 'idempotency_key_reused',
           }),
         );
         return;
@@ -91,9 +96,23 @@ export function idempotency(store: IdempotencyStore) {
       return;
     }
 
+    if (inFlight.has(key)) {
+      next(AppError.conflict('A request with this Idempotency-Key is still being processed.', { idempotencyKey: headerValue, reason: 'idempotency_request_in_progress' }));
+      return;
+    }
+    inFlight.add(key);
+    const release = () => {
+      inFlight.delete(key);
+    };
+    res.once('finish', release);
+    res.once('close', release);
+
+    // Only a successful (2xx) result is stored and replayed. A refused
+    // request (e.g. 403 reauthentication_required, 422) changed nothing, so
+    // the client may retry it with the same key once the cause is fixed.
     const originalJson = res.json.bind(res);
     res.json = ((body: unknown) => {
-      if (res.statusCode < 500) {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
         void store.set(key, { requestFingerprint: fingerprint, status: res.statusCode, body });
       }
       return originalJson(body);

@@ -9,7 +9,7 @@ import type { ScopedDbFactory } from '../../lib/scopedDb';
 import type { AuthContext } from '../../types/express';
 import { toProfileDto } from './profile.dto';
 import type { ProfileRepository, ProfileRow } from './profile.repository';
-import type { AnyProfileDto, ProfilePatch } from './profile.schemas';
+import type { AnyProfileDto, ProfileCreate, ProfilePatch } from './profile.schemas';
 
 /** SQLSTATEs raised by delete_my_profile()
  * (supabase/migrations/20261206120000_privacy_profile_deletion.sql). */
@@ -32,7 +32,96 @@ export function mapProfileDeleteDbError(err: unknown): unknown {
   return err;
 }
 
-const PROFILE_COLUMNS = 'id, account_id, display_name, is_child, date_of_birth, created_at';
+/** 22023 reasons create_my_profile() raises (input checks; 400). */
+const CREATE_VALIDATION_REASONS: Record<string, string> = {
+  invalid_profile_kind: 'Choose whether this is an adult or a child profile.',
+  invalid_display_name: 'Enter a name of 1 to 200 characters.',
+  date_of_birth_in_future: 'The date of birth cannot be in the future.',
+  date_of_birth_required: 'A child profile needs a date of birth.',
+  guardian_consent_required: "A parent or guardian's consent is required to add a child profile.",
+  guardian_consent_not_applicable: 'Guardian consent applies to child profiles only.',
+};
+
+/** P0422 reasons create_my_profile() raises (well-formed but refused; 422). */
+const CREATE_UNPROCESSABLE_REASONS: Record<string, string> = {
+  child_age_out_of_range: 'A child profile is for someone under 18. Add an adult profile instead.',
+  adult_age_out_of_range: 'An adult profile is for someone 18 or older. Add a child profile instead.',
+  profile_limit_reached: 'This account already has the most profiles allowed (10).',
+};
+
+/** SQLSTATE + message raised by create_my_profile()
+ * (supabase/migrations/20261207120000_create_my_profile.sql). The database
+ * message is a fixed reason code, never user data, so it is safe to match
+ * and to return as details.reason. */
+export function mapProfileCreateDbError(err: unknown): unknown {
+  const e = err as { code?: unknown; message?: unknown } | null;
+  const code = e?.code;
+  const reason = typeof e?.message === 'string' ? e.message : '';
+  if (code === '42501') return AppError.unauthenticated();
+  if (code === 'P0401') {
+    return new AppError(ErrorCode.FORBIDDEN, 'Please sign in again to continue.', { reason: 'reauthentication_required' });
+  }
+  if (code === '22023') {
+    const message = CREATE_VALIDATION_REASONS[reason];
+    return message ? AppError.validation(message, { reason }) : AppError.validation('Invalid profile details.');
+  }
+  if (code === 'P0422') {
+    const message = CREATE_UNPROCESSABLE_REASONS[reason];
+    return message ? AppError.unprocessable(message, { reason }) : AppError.unprocessable('This profile cannot be added.');
+  }
+  if (code === '23503') {
+    // The caller's Account row is missing (sign-up provisioning did not run).
+    // The database detail names the key, so it is never passed through.
+    return AppError.conflict('Your account is not fully set up yet, so a profile cannot be added. Please contact support.', {
+      reason: 'account_not_provisioned',
+    });
+  }
+  return err;
+}
+
+/** D-013 — PATCH may not clear a child's date of birth: CHECK
+ * profile_child_requires_dob (23514) refuses it; that is a client error, not
+ * a server failure. Matched by constraint name (PostgREST and pg both
+ * report it); the error detail (which echoes the row) is never passed on. */
+export function mapProfileUpdateDbError(err: unknown): unknown {
+  const e = err as { code?: unknown; message?: unknown; constraint?: unknown } | null;
+  if (e?.code !== '23514') return err;
+  const text = `${typeof e.constraint === 'string' ? e.constraint : ''} ${typeof e.message === 'string' ? e.message : ''}`;
+  if (text.includes('profile_child_requires_dob')) {
+    return AppError.validation('A child profile needs a date of birth.', { reason: 'date_of_birth_required' });
+  }
+  return AppError.validation('Invalid profile details.');
+}
+
+/** The date 18 years before `today` (YYYY-MM-DD), as Postgres computes
+ * `date - interval '18 years'`: a 29 February that does not exist 18 years
+ * earlier becomes 28 February. */
+export function adultCutoff(today: string): string {
+  const [y, m, d] = today.split('-').map(Number) as [number, number, number];
+  const year = y - 18;
+  const lastDay = new Date(Date.UTC(year, m, 0)).getUTCDate();
+  return `${String(year).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(Math.min(d, lastDay)).padStart(2, '0')}`;
+}
+
+/** D-013 — the date-of-birth rules create_my_profile() applies, for PATCH:
+ * a child needs a date of birth that makes them under 18 today (UTC); an
+ * adult's is optional but, if given, makes them 18 or over; never a future
+ * date (the request schema refuses that first). Returns the error, or null. */
+export function dateOfBirthViolation(isChild: boolean, dateOfBirth: string | null, today: string): AppError | null {
+  if (dateOfBirth !== null && dateOfBirth > today) {
+    return AppError.validation(CREATE_VALIDATION_REASONS.date_of_birth_in_future!, { reason: 'date_of_birth_in_future' });
+  }
+  const cutoff = adultCutoff(today);
+  if (isChild) {
+    if (dateOfBirth === null) return AppError.validation(CREATE_VALIDATION_REASONS.date_of_birth_required!, { reason: 'date_of_birth_required' });
+    if (dateOfBirth <= cutoff) return AppError.unprocessable(CREATE_UNPROCESSABLE_REASONS.child_age_out_of_range!, { reason: 'child_age_out_of_range' });
+  } else if (dateOfBirth !== null && dateOfBirth > cutoff) {
+    return AppError.unprocessable(CREATE_UNPROCESSABLE_REASONS.adult_age_out_of_range!, { reason: 'adult_age_out_of_range' });
+  }
+  return null;
+}
+
+const PROFILE_COLUMNS = 'id,account_id, display_name, is_child, date_of_birth, created_at';
 
 export class ProfileService {
   /** dbFactory is optional so existing Layer 4A call sites/tests that only
@@ -42,7 +131,14 @@ export class ProfileService {
   constructor(
     private readonly repository: ProfileRepository,
     private readonly dbFactory?: ScopedDbFactory,
+    /** Clock for the date-of-birth age rule (tests pin it). */
+    private readonly now: () => Date = () => new Date(),
   ) {}
+
+  /** Today's UTC calendar date, YYYY-MM-DD (same "today" as create_my_profile()). */
+  private today(): string {
+    return this.now().toISOString().slice(0, 10);
+  }
 
   /** The accessible-profile set is small by construction (one Account's own
    * profiles plus guarded children — not an unbounded, growing collection),
@@ -103,9 +199,23 @@ export class ProfileService {
 
     const values: Record<string, unknown> = {};
     if (patch.display_name !== undefined) values.display_name = patch.display_name;
-    if (patch.date_of_birth !== undefined) values.date_of_birth = patch.date_of_birth;
+    if (patch.date_of_birth !== undefined) {
+      // D-013: the same date-of-birth rules as create_my_profile() (future
+      // dates are already refused by the schema). is_child is immutable, so
+      // reading it before the write cannot race with a change to it.
+      const [current] = await db.select<{ is_child: boolean }>('profile', { columns: 'is_child', eq: { id: profileId }, limit: 1 });
+      if (!current) throw AppError.notFound('Profile not found.');
+      const violation = dateOfBirthViolation(current.is_child, patch.date_of_birth, this.today());
+      if (violation) throw violation;
+      values.date_of_birth = patch.date_of_birth;
+    }
 
-    const updated = await db.update<ProfileRow>('profile', { id: profileId }, values, PROFILE_COLUMNS);
+    let updated: ProfileRow | null;
+    try {
+      updated = await db.update<ProfileRow>('profile', { id: profileId }, values, PROFILE_COLUMNS);
+    } catch (err) {
+      throw mapProfileUpdateDbError(err);
+    }
     if (!updated) {
       // The scope check above already confirmed access; a null result here
       // means the row vanished between the check and the write (e.g.
@@ -113,6 +223,38 @@ export class ProfileService {
       throw AppError.notFound('Profile not found.');
     }
     return toProfileDto({ ...updated, access_scope: scope });
+  }
+
+  /** "Add a profile" — creates one adult or child Profile owned by the
+   * caller's Account through create_my_profile() (SECURITY DEFINER, run as
+   * the caller; it decides the age rules, the recent sign-in for a child,
+   * the per-Account cap, and writes the child's guardian grant, extension
+   * and the audit row in one transaction). The new Profile is then read back
+   * through the same RLS path GET uses, so the response is the standard DTO. */
+  async createProfile(auth: AuthContext, input: ProfileCreate): Promise<AnyProfileDto> {
+    if (!this.dbFactory) {
+      throw AppError.internal();
+    }
+    const db = this.dbFactory.forUser(auth);
+    const isChild = input.kind === 'child';
+    let profileId: string;
+    try {
+      profileId = await db.rpc<string>('create_my_profile', {
+        p_display_name: input.display_name,
+        p_is_child: isChild,
+        p_date_of_birth: input.date_of_birth ?? null,
+        p_guardian_consent: isChild ? (input.guardian_consent ?? null) : null,
+      });
+    } catch (err) {
+      throw mapProfileCreateDbError(err);
+    }
+    const row = await this.repository.getProfileById(auth, profileId);
+    if (!row) {
+      // Created, but not visible to its creator: would be a database rule
+      // defect, never a client error.
+      throw AppError.internal();
+    }
+    return toProfileDto(row);
   }
 
   /** Privacy P2 — hard delete of one Profile the caller's Account owns
