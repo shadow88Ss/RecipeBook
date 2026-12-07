@@ -259,6 +259,29 @@ describe('Add a profile: recent sign-in for a child', () => {
     expect(all[1]!.body).toEqual(all[0]!.body);
   });
 
+  it('D-015: the password step is for a child only; it hides for Adult and returns for Child', async () => {
+    const { server } = await renderAdd((call) => ((call.body as { kind?: string }).kind === 'child' ? apiError(403, 'FORBIDDEN', { reason: 'reauthentication_required' })() : json(201, profileDto(PROFILE_C, 'Lee'))), {
+      'POST /auth/v1/token': freshSignIn,
+    });
+    await fillChild();
+    await submit();
+    expect(await screen.findByTestId('add-profile-reauth')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('add-profile-kind-adult'));
+    expect(screen.queryByTestId('add-profile-reauth')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add profile' })).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('add-profile-kind-child'));
+    expect(screen.getByTestId('add-profile-reauth')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Confirm and add profile' })).toBeTruthy();
+    // Adult submit after all: one request, no sign-in.
+    await fireEvent.press(screen.getByTestId('add-profile-kind-adult'));
+    await fireEvent.changeText(screen.getByTestId('add-profile-name'), 'Lee');
+    await fireEvent.changeText(screen.getByTestId('add-profile-dob'), '');
+    await submit();
+    expect(await screen.findByTestId('add-profile-done')).toBeTruthy();
+    expect(signIns(server.calls)).toHaveLength(0);
+    expect(posts(server.calls).map((c) => (c.body as { kind: string }).kind)).toEqual(['child', 'adult']);
+  });
+
   it('stops on a wrong password: no second request, password cleared', async () => {
     const { server } = await renderAdd(apiError(403, 'FORBIDDEN', { reason: 'reauthentication_required' }), {
       'POST /auth/v1/token': () => json(400, { code: 'invalid_credentials', error_code: 'invalid_credentials', msg: 'Invalid login credentials' }),

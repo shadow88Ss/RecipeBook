@@ -8,6 +8,7 @@
 //   are collected (00_Master §10.1).
 // - Adding a child needs a recent sign-in: on 403 reauthentication_required
 //   the user re-enters their password, the app signs in again and retries once.
+//   An adult never needs this, even after a child attempt asked for it (D-015).
 // - Every submit attempt has its own Idempotency-Key. The key is kept only
 //   when the previous attempt's outcome is unknown (offline, timed out, or the
 //   server still saving it) and the request is unchanged, so a lost answer can
@@ -222,7 +223,8 @@ export function AddProfileScreen({ onDone }: { onDone: () => void }) {
       return;
     }
     setProblems([]);
-    creator.mutate({ body: checked.body, reauth: needsReauth, pin: selected });
+    // The recent sign-in is for a child only (33 §2.4): an adult is never asked for a password (D-015).
+    creator.mutate({ body: checked.body, reauth: needsReauth && checked.body.kind === 'child', pin: selected });
   }
 
   if (creator.isSuccess) {
@@ -251,6 +253,8 @@ export function AddProfileScreen({ onDone }: { onDone: () => void }) {
 
   const busy = creator.isPending;
   const isChild = kind === 'child';
+  // Kept while Adult is chosen, so going back to Child asks for the password again.
+  const askPassword = needsReauth && isChild;
   // The server's answer is shown unless the user has since been told what to fix in the form.
   const showServerError = creator.isError && !problems.length && !(isReauthRequired(creator.error) && !creator.variables?.reauth);
 
@@ -288,7 +292,7 @@ export function AddProfileScreen({ onDone }: { onDone: () => void }) {
         </Card>
       ) : null}
 
-      {needsReauth ? (
+      {askPassword ? (
         <Card testID="add-profile-reauth">
           <Text variant="heading">{t('yourData.reauth.heading')}</Text>
           <Text variant="muted">{t('addProfile.reauth.body')}</Text>
@@ -312,7 +316,7 @@ export function AddProfileScreen({ onDone }: { onDone: () => void }) {
       ) : null}
 
       <Button
-        label={busy ? t('addProfile.busy') : needsReauth ? t('addProfile.reauth.submit') : t('addProfile.submit')}
+        label={busy ? t('addProfile.busy') : askPassword ? t('addProfile.reauth.submit') : t('addProfile.submit')}
         onPress={submit}
         busy={busy}
         testID="add-profile-submit"
