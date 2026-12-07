@@ -11,11 +11,15 @@ import { rebuildTestDatabase } from '../helpers/testDb';
 
 const ALIGNMENT = '20261014120000_align_supabase_default_privileges.sql';
 
-// Every direct table privilege of `authenticated` (117 = 117 from migrations
+// Every direct table privilege of `authenticated` (114 = 117 from migrations
 // 1-46 + SELECT on food_source_record, Layer 12B.1, + SELECT, INSERT on
 // account_consent, privacy layer; − DELETE on profile, D-010, privacy P2;
 // − INSERT on profile and guardian_authorization, D-012, 20261207120000:
-// profiles are created only by create_my_profile() and sign-up provisioning). `anon` has none.
+// profiles are created only by create_my_profile() and sign-up provisioning;
+// − UPDATE on guardian_authorization, D-016, and − INSERT, UPDATE on
+// child_profile_extension, F5, 20261207130000: revocation goes through
+// revoke_my_guardian_authorization() only and the extension is written only
+// by create_my_profile()). `anon` has none.
 const AUTHENTICATED_TABLE_PRIVILEGES: Record<string, string> = {
   account: 'SELECT,INSERT,UPDATE',
   // Privacy layer (20261130120000): own rows only (RLS); no UPDATE or DELETE.
@@ -24,7 +28,7 @@ const AUTHENTICATED_TABLE_PRIVILEGES: Record<string, string> = {
   ai_extraction: 'SELECT',
   auth_identity: 'SELECT,INSERT,UPDATE',
   barcode: 'SELECT',
-  child_profile_extension: 'SELECT,INSERT,UPDATE',
+  child_profile_extension: 'SELECT',
   clinician_target: 'SELECT,INSERT',
   device_session: 'SELECT,INSERT,UPDATE',
   effective_target_snapshot: 'SELECT,INSERT',
@@ -43,7 +47,7 @@ const AUTHENTICATED_TABLE_PRIVILEGES: Record<string, string> = {
   grocery_list_item_source: 'SELECT,INSERT',
   grocery_manual_item: 'SELECT,INSERT,UPDATE',
   grocery_purchase: 'SELECT,INSERT,UPDATE',
-  guardian_authorization: 'SELECT,UPDATE',
+  guardian_authorization: 'SELECT',
   import_job: 'SELECT,INSERT',
   meal_item: 'SELECT,INSERT,UPDATE',
   meal_log: 'SELECT,INSERT,UPDATE',
@@ -108,6 +112,8 @@ const AUTHENTICATED_EXECUTABLE = [
   'log_meal_items(uuid,uuid,jsonb)',
   'profile_access_scope(uuid)',
   'recent_authentication(integer)',
+  // D-016 (20261207130000): a guardian steps down from their own grant (recent sign-in, audited).
+  'revoke_my_guardian_authorization(uuid)',
   'save_url_import_recipe(uuid,uuid,jsonb)',
   'search_foods(text,text[],integer)',
   'url_recipe_import_source(uuid)',
@@ -159,10 +165,10 @@ describe('privilege model under Supabase default privileges', () => {
     expect(await tablePrivileges(pool, 'anon')).toEqual({});
   });
 
-  it('authenticated holds exactly the validated table privileges (117)', async () => {
+  it('authenticated holds exactly the validated table privileges (114)', async () => {
     const actual = await tablePrivileges(pool, 'authenticated');
     expect(actual).toEqual(AUTHENTICATED_TABLE_PRIVILEGES);
-    expect(Object.values(actual).join(',').split(',')).toHaveLength(117);
+    expect(Object.values(actual).join(',').split(',')).toHaveLength(114);
   });
 
   it('anon can execute only the two pure gtin helpers', async () => {

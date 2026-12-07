@@ -122,6 +122,25 @@ describe('mapProfileUpdateDbError (D-013)', () => {
     const raw = dbErr('XX000', 'boom');
     expect(mapProfileUpdateDbError(raw)).toBe(raw);
   });
+
+  it('D-017: the date-of-birth trigger reasons map like create_my_profile (400 / 422 with details.reason)', () => {
+    const cases: Array<[string, string, number]> = [
+      ['22023', 'date_of_birth_in_future', 400],
+      ['22023', 'date_of_birth_required', 400],
+      ['P0422', 'child_age_out_of_range', 422],
+      ['P0422', 'adult_age_out_of_range', 422],
+    ];
+    for (const [code, reason, status] of cases) {
+      const e = mapProfileUpdateDbError(dbErr(code, reason)) as AppError;
+      expect(e, reason).toBeInstanceOf(AppError);
+      expect([e.httpStatus, e.details], reason).toEqual([status, { reason }]);
+    }
+    // Create-only reasons are not PATCH outcomes: passed through unchanged.
+    for (const [code, reason] of [['P0422', 'profile_limit_reached'], ['22023', 'invalid_display_name']] as const) {
+      const raw = dbErr(code, reason);
+      expect(mapProfileUpdateDbError(raw), reason).toBe(raw);
+    }
+  });
 });
 
 describe('D-013 date-of-birth rule for PATCH (same as create_my_profile)', () => {

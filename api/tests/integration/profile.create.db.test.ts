@@ -99,11 +99,11 @@ describe('who may call create_my_profile()', () => {
     expect((await create(null, a, 10, 'authenticated')).err).toMatchObject({ code: '42501' });
   });
 
-  it('is SECURITY DEFINER with search_path pinned to public', async () => {
+  it('is SECURITY DEFINER with search_path pinned to public, pg_temp (F4, 20261207130000)', async () => {
     const { rows } = await pool.query<{ secdef: boolean; config: string[] }>(
       "select prosecdef as secdef, proconfig as config from pg_proc where oid = 'public.create_my_profile(text,boolean,date,boolean)'::regprocedure",
     );
-    expect(rows[0]).toEqual({ secdef: true, config: ['search_path=public'] });
+    expect(rows[0]).toEqual({ secdef: true, config: ['search_path=public, pg_temp'] });
   });
 });
 

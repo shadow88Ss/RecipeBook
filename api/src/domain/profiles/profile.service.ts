@@ -97,10 +97,21 @@ function invalidDateOfBirth(): AppError {
 /** D-013 — PATCH may not clear a child's date of birth: CHECK
  * profile_child_requires_dob (23514) refuses it; that is a client error, not
  * a server failure. Matched by constraint name (PostgREST and pg both
- * report it); the error detail (which echoes the row) is never passed on. */
+ * report it); the error detail (which echoes the row) is never passed on.
+ * D-017 — trigger trg_profile_date_of_birth_rules
+ * (20261207130000_profile_guardian_hardening.sql) raises the same 22023 /
+ * P0422 reasons as create_my_profile(); the service checks first, so these
+ * are reached only if the API's and the database's UTC date differ. */
 export function mapProfileUpdateDbError(err: unknown): unknown {
   const e = err as { code?: unknown; message?: unknown; constraint?: unknown } | null;
   if (isInvalidDateDbError(err)) return invalidDateOfBirth();
+  const reason = typeof e?.message === 'string' ? e.message : '';
+  if (e?.code === '22023' && reason.startsWith('date_of_birth_') && CREATE_VALIDATION_REASONS[reason]) {
+    return AppError.validation(CREATE_VALIDATION_REASONS[reason], { reason });
+  }
+  if (e?.code === 'P0422' && reason.endsWith('_age_out_of_range') && CREATE_UNPROCESSABLE_REASONS[reason]) {
+    return AppError.unprocessable(CREATE_UNPROCESSABLE_REASONS[reason], { reason });
+  }
   if (e?.code !== '23514') return err;
   const text = `${typeof e.constraint === 'string' ? e.constraint : ''} ${typeof e.message === 'string' ? e.message : ''}`;
   if (text.includes('profile_child_requires_dob')) {
