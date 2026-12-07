@@ -34,6 +34,7 @@ const as = (account: string, ageSeconds?: number) => {
       return r.send(body as object);
     },
     patch: (path: string, body: unknown) => auth(request(app).patch(path)).send(body as object),
+    del: (path: string, body: unknown) => auth(request(app).delete(path)).send(body as object),
   };
 };
 
@@ -297,6 +298,48 @@ describe('POST /v1/profiles — Idempotency-Key', () => {
     expect(replay.body.id).toBe(ok.body.id);
     const { rows } = await pool.query("select count(*)::int as n from profile where account_id = $1 and display_name = 'Retry Child'", [SEED.accountB]);
     expect(rows[0].n).toBe(1);
+  });
+});
+
+describe('D-018: idempotency replay holds no personal data; key format', () => {
+  it('a replay after the child Profile is deleted is 409 idempotency_resource_gone with none of its data', async () => {
+    const key = `profile-${Date.now().toString(36)}-${randomUUID().replace(/-/g, '').slice(0, 20)}`;
+    const name = 'Deleted Child D016';
+    const body = { kind: 'child', display_name: name, date_of_birth: childDob, guardian_consent: true };
+    const created = await as(SEED.accountB, 5).post('/v1/profiles', body, { 'Idempotency-Key': key });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+
+    // While it exists, a replay re-reads the Profile as it is now.
+    await as(SEED.accountB, 5).patch(`/v1/profiles/${created.body.id}`, { display_name: 'Renamed D016' });
+    const live = await as(SEED.accountB, 5).post('/v1/profiles', body, { 'Idempotency-Key': key });
+    expect(live.status).toBe(201);
+    expect(live.body.id).toBe(created.body.id);
+    expect(live.body.display_name).toBe('Renamed D016');
+
+    const deleted = await as(SEED.accountB, 5).del(`/v1/profiles/${created.body.id}`, { confirm: 'DELETE' });
+    expect(deleted.status, JSON.stringify(deleted.body)).toBe(204);
+
+    const before = await rowCounts();
+    const replay = await as(SEED.accountB, 5).post('/v1/profiles', body, { 'Idempotency-Key': key });
+    expect(replay.status).toBe(409);
+    expect(replay.body.error.code).toBe('CONFLICT');
+    expect(replay.body.error.details.reason).toBe('idempotency_resource_gone');
+    const text = JSON.stringify(replay.body);
+    for (const leaked of [created.body.id, name, 'Renamed D016', childDob]) expect(text).not.toContain(leaked);
+    expect(await rowCounts()).toEqual(before); // and no new Profile was created
+  });
+
+  it('an invalid Idempotency-Key is 400 invalid_idempotency_key and creates nothing', async () => {
+    const before = await rowCounts();
+    for (const key of ['a'.repeat(256), 'has space', 'dots.not.allowed']) {
+      const res = await as(SEED.accountB).post('/v1/profiles', { kind: 'adult', display_name: 'Bad Key' }, { 'Idempotency-Key': key });
+      expect(res.status, key).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(res.body.error.details.reason).toBe('invalid_idempotency_key');
+    }
+    expect(await rowCounts()).toEqual(before);
+    const ok = await as(SEED.accountB).post('/v1/profiles', { kind: 'adult', display_name: 'Max Key' }, { 'Idempotency-Key': 'k'.repeat(255) });
+    expect(ok.status).toBe(201);
   });
 });
 

@@ -6,7 +6,7 @@ import { Router } from 'express';
 import { paginationQuerySchema, type PaginationQuery } from '../../lib/pagination';
 import { validate } from '../../middleware/validate';
 import { AppError } from '../../lib/errors';
-import { idempotency, InMemoryIdempotencyStore, type IdempotencyStore } from '../../lib/idempotency';
+import { idempotency, InMemoryIdempotencyStore, type IdempotencyReplay, type IdempotencyStore } from '../../lib/idempotency';
 import { profileCreateSchema, profileDeleteSchema, profileIdParamSchema, profilePatchSchema, type ProfileCreate } from './profile.schemas';
 import type { ProfileService } from './profile.service';
 
@@ -34,9 +34,27 @@ export function createProfileRouter(service: ProfileService, idempotencyStore: I
   // POST /v1/profiles — "Add a profile": one adult or child Profile owned by
   // the caller's Account (create_my_profile()). 201 with the standard DTO.
   // Optional Idempotency-Key header (30_API.md §12): a retried request with
-  // the same key and body replays the first 201 instead of adding a second
-  // profile. Never logs the name or date of birth.
-  router.post('/', validate({ body: profileCreateSchema }), idempotency(idempotencyStore), async (req, res, next) => {
+  // the same key and body replays 201 with the Profile as it is now instead of
+  // adding a second profile. Never logs the name or date of birth.
+  // A replay stores no body (D-018): it re-reads the Profile through the
+  // caller's RLS-scoped GET path; a Profile deleted since is 409
+  // idempotency_resource_gone, never the deleted Profile's data.
+  const replay: IdempotencyReplay = {
+    resourceIdOf: (body) => {
+      const id = (body as { id?: unknown } | null)?.id;
+      return typeof id === 'string' ? id : undefined;
+    },
+    load: async (req, profileId) => {
+      if (!req.auth) throw AppError.unauthenticated();
+      try {
+        return await service.getProfile(req.auth, profileId);
+      } catch (err) {
+        if (err instanceof AppError && err.code === 'NOT_FOUND') return undefined;
+        throw err;
+      }
+    },
+  };
+  router.post('/', validate({ body: profileCreateSchema }), idempotency(idempotencyStore, replay), async (req, res, next) => {
     if (!req.auth) {
       next(AppError.unauthenticated());
       return;

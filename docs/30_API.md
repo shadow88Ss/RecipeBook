@@ -964,15 +964,17 @@ Rules:
 
 | Status | Code | reason | When |
 |---|---|---|---|
+| 400 | VALIDATION_ERROR | `invalid_idempotency_key` | `Idempotency-Key` header present but not 1–255 characters of `A-Z a-z 0-9 _ -` (D-018); the value is not echoed |
 | 400 | VALIDATION_ERROR | `date_of_birth_required`, `guardian_consent_required`, `guardian_consent_not_applicable`, `date_of_birth_in_future`, `invalid_display_name`, `invalid_profile_kind` | request schema (also lists `details.issues`) or the database's 22023 |
 | 401 | UNAUTHENTICATED | — | no or invalid token (database 42501) |
 | 403 | FORBIDDEN | `reauthentication_required` | child without a recent sign-in (P0401); same shape as the delete endpoints |
 | 409 | CONFLICT | `idempotency_key_reused` | same `Idempotency-Key` with a different body |
 | 409 | CONFLICT | `idempotency_request_in_progress` | same key while the first request is still running |
+| 409 | CONFLICT | `idempotency_resource_gone` | same key and body, but the Profile that request created no longer exists or is no longer visible to the caller (e.g. deleted); none of its data is returned (D-018) |
 | 409 | CONFLICT | `account_not_provisioned` | the caller has no Account row (database 23503); no database detail is returned |
 | 422 | UNPROCESSABLE | `child_age_out_of_range`, `adult_age_out_of_range`, `profile_limit_reached` | database P0422 |
 
-- Idempotency (§12): optional `Idempotency-Key` header, scoped per (Account, route, key). Only a 2xx result is stored and replayed (same status and body); a refused request (4xx) is not stored, so the same key may be retried after, for example, signing in again. The store is in memory (one API instance on DEV); a multi-instance deployment needs a shared store.
+- Idempotency (§12): optional `Idempotency-Key` header, scoped per (Account, route, key); format 1–255 characters of `[A-Za-z0-9_-]` (the app's `profile-<base36 time>-<random>` fits). Only a 2xx result is remembered, and only as `{ request fingerprint, status, profile id }` — never the response body or any personal data (D-018). A replay with the same key and body re-reads that Profile through the caller's RLS-scoped `GET` path and returns the original status with the Profile **as it is now**; if it no longer exists (deleted, 00_Master/33 §4) the replay is `409 CONFLICT` `idempotency_resource_gone` (409 rather than 404 so it stays in the idempotency reason family and is not confused with a wrong path). A refused request (4xx) is not stored, so the same key may be retried after, for example, signing in again. The store is in memory (one API instance on DEV), bounded by a 24-hour TTL and a 10,000-entry least-recently-used cap; a forgotten key behaves like a new request. A multi-instance deployment needs a shared store.
 - Logs: request id, path and status only; never the name or the date of birth.
 
 **`PATCH /v1/profiles/{profile_id}` date-of-birth rules (D-013, same day):** a change to `date_of_birth` follows the create rules. Child: `null` → 400 `date_of_birth_required`; 18 or over today → 422 `child_age_out_of_range`. Adult: `null` allowed; under 18 → 422 `adult_age_out_of_range`. Any future date → 400 `date_of_birth_in_future`. Checked in the API after the scope check (a database trigger is a planned follow-up); the CHECK `profile_child_requires_dob` violation is also mapped to 400 as a second line.
