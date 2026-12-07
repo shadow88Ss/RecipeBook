@@ -32,11 +32,10 @@ describe('QA: re-authentication is for a child only', () => {
     expect(signIns(server.calls)).toHaveLength(0);
   });
 
-  // D-015 (open): the password card stays after switching to Adult and the
-  // adult submit is blocked with "Enter your password." (no request is sent).
-  // Marked `it.failing` until D-015 is fixed; the fix commit MUST change it back
-  // to `it` (once the bug is fixed, `it.failing` turns red).
-  it.failing('after a child attempt asked for the password, switching to Adult does not require it', async () => {
+  // D-015 (fixed): the password card used to stay after switching to Adult and the
+  // adult submit was blocked with "Enter your password." (no request was sent).
+  // Was `it.failing` until the D-015 fix; now a regression test.
+  it('after a child attempt asked for the password, switching to Adult does not require it', async () => {
     const { server } = await render((call) => ((call.body as { kind?: string }).kind === 'child' ? reauth403() : json(201, profileDto(PROFILE_B, 'Lee'))));
     await fireEvent.press(await screen.findByTestId('add-profile-kind-child'));
     await fireEvent.changeText(screen.getByTestId('add-profile-name'), 'Kid');
