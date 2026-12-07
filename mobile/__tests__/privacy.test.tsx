@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
 import { YourDataScreen } from '../src/features/account/YourDataScreen';
-import { PROFILE_A, profileDto, profilePage } from './helpers/fixtures';
+import { PROFILE_A, PROFILE_B, profileDto, profilePage } from './helpers/fixtures';
 import { json, sessionPayload, type Call } from './helpers/fakeServer';
 import { renderApp } from './helpers/renderApp';
 
@@ -184,7 +184,7 @@ describe('Your data: download', () => {
 });
 
 describe('Your data: delete account', () => {
-  it('needs DELETE typed out, re-signs in, deletes, then shows sign-in with a notice', async () => {
+  it('needs DELETE ACCOUNT typed out (D-019), re-signs in, deletes, then shows sign-in with a notice', async () => {
     const { server } = await renderApp(<YourDataScreen share={jest.fn()} />, {
       routes: {
         'GET /v1/profiles': oneProfile,
@@ -200,7 +200,14 @@ describe('Your data: delete account', () => {
     await fireEvent.press(screen.getByTestId('delete-submit'));
     expect(callsTo(server.calls, 'DELETE', '/v1/account')).toHaveLength(0);
 
+    // D-019: the profile-deletion word alone is not enough for the whole account.
     await fireEvent.changeText(screen.getByTestId('delete-confirm'), 'DELETE');
+    await fireEvent.press(screen.getByTestId('delete-submit'));
+    expect(callsTo(server.calls, 'DELETE', '/v1/account')).toHaveLength(0);
+
+    // A single-profile account needs no extra tick.
+    expect(screen.queryByTestId('delete-understand-all')).toBeNull();
+    await fireEvent.changeText(screen.getByTestId('delete-confirm'), 'DELETE ACCOUNT');
     await fireEvent.press(screen.getByTestId('delete-submit'));
     expect(await screen.findByTestId('sign-in-screen')).toBeTruthy();
     expect(screen.getByTestId('account-deleted')).toBeTruthy();
@@ -223,10 +230,98 @@ describe('Your data: delete account', () => {
       },
     });
     await fireEvent.changeText(await screen.findByTestId('reauth-password'), 'pw');
-    await fireEvent.changeText(screen.getByTestId('delete-confirm'), 'DELETE');
+    await fireEvent.changeText(screen.getByTestId('delete-confirm'), 'DELETE ACCOUNT');
     await fireEvent.press(screen.getByTestId('delete-submit'));
     expect(await screen.findByTestId('delete-error')).toBeTruthy();
     expect(screen.getByText(/shares records with another account/)).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId('your-data-screen')).toBeTruthy());
+  });
+});
+
+// D-019: the owner wanted to delete one child profile, opened Your data and
+// deleted the whole account. The section must name its scope, list the
+// profiles, point to single-profile deletion and need more than "DELETE".
+describe('Your data: delete account names its scope (D-019)', () => {
+  const twoProfiles = () =>
+    json(200, profilePage([profileDto(PROFILE_A, 'Safaa'), profileDto(PROFILE_B, 'Little One', 'pediatric_weight_management')]));
+  const isDisabled = (testID: string) => screen.getByTestId(testID).props.accessibilityState?.disabled === true;
+  // With more than one profile the app asks which one to view first (as in the real app).
+  const pick = async (id: string) => fireEvent.press(await screen.findByTestId(`select-${id}`));
+
+  it('says the whole account goes and lists every profile by name', async () => {
+    await renderApp(<YourDataScreen share={jest.fn()} />, { routes: { 'GET /v1/profiles': twoProfiles } });
+    await pick(PROFILE_B);
+    expect(await screen.findByTestId('delete-profile-list')).toBeTruthy();
+    expect(screen.getByTestId('delete-scope').props.children).toMatch(/whole account, not just one profile/);
+    expect(screen.getByText(/Safaa/)).toBeTruthy();
+    expect(screen.getByText(/Little One/)).toBeTruthy();
+    expect(screen.getByText('Only want to remove one profile? Go to Profile > Delete this profile.')).toBeTruthy();
+  });
+
+  it('leaves out an adult profile shared by someone else (not deleted with this account)', async () => {
+    await renderApp(<YourDataScreen share={jest.fn()} />, {
+      routes: { 'GET /v1/profiles': () => json(200, profilePage([profileDto(PROFILE_A, 'Safaa'), profileDto(PROFILE_B, 'Friend', 'view_only')])) },
+    });
+    await pick(PROFILE_A);
+    expect(await screen.findByTestId('delete-profile-list')).toBeTruthy();
+    expect(screen.queryByText(/Friend/)).toBeNull();
+    expect(screen.queryByTestId('delete-understand-all')).toBeNull();
+  });
+
+  it('offers single-profile deletion instead: the Profile tab when no deletable profile is selected', async () => {
+    const onRemoveOneProfile = jest.fn();
+    await renderApp(<YourDataScreen share={jest.fn()} onRemoveOneProfile={onRemoveOneProfile} />, { routes: { 'GET /v1/profiles': twoProfiles } });
+    // The account's only adult profile cannot be deleted on its own, so the Profile tab opens.
+    await pick(PROFILE_A);
+    await fireEvent.press(await screen.findByTestId('delete-one-profile-instead'));
+    expect(onRemoveOneProfile).toHaveBeenCalledWith('profile');
+  });
+
+  it('the 2026-12-07 case: a child profile is selected, so "remove one profile" opens Delete this profile', async () => {
+    const onRemoveOneProfile = jest.fn();
+    await renderApp(<YourDataScreen share={jest.fn()} onRemoveOneProfile={onRemoveOneProfile} />, { routes: { 'GET /v1/profiles': twoProfiles } });
+    await pick(PROFILE_B);
+    await fireEvent.press(await screen.findByTestId('delete-one-profile-instead'));
+    expect(onRemoveOneProfile).toHaveBeenCalledWith('delete-profile');
+  });
+
+  it('goes straight to Delete this profile when the selected profile can be deleted alone', async () => {
+    const onRemoveOneProfile = jest.fn();
+    await renderApp(<YourDataScreen share={jest.fn()} onRemoveOneProfile={onRemoveOneProfile} />, {
+      routes: { 'GET /v1/profiles': () => json(200, profilePage([profileDto(PROFILE_B, 'Little One', 'pediatric_weight_management')])) },
+    });
+    expect(await screen.findByText(/Little One/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('delete-one-profile-instead'));
+    expect(onRemoveOneProfile).toHaveBeenCalledWith('delete-profile');
+  });
+
+  it('with more than one profile, needs the tick as well as DELETE ACCOUNT and the password', async () => {
+    const { server } = await renderApp(<YourDataScreen share={jest.fn()} />, {
+      routes: {
+        'GET /v1/profiles': twoProfiles,
+        'POST /auth/v1/token': freshSignIn,
+        'DELETE /v1/account': () => new Response(null, { status: 204 }),
+      },
+    });
+    await pick(PROFILE_A);
+    expect(await screen.findByTestId('delete-understand-all')).toBeTruthy();
+    expect(screen.getByText('I understand all 2 profiles will be deleted')).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('reauth-password'), 'correct horse');
+
+    await fireEvent.changeText(screen.getByTestId('delete-confirm'), 'DELETE');
+    expect(isDisabled('delete-submit')).toBe(true);
+    await fireEvent.changeText(screen.getByTestId('delete-confirm'), 'DELETE ACCOUNT');
+    expect(isDisabled('delete-submit')).toBe(true);
+    await fireEvent.press(screen.getByTestId('delete-submit'));
+    expect(callsTo(server.calls, 'DELETE', '/v1/account')).toHaveLength(0);
+
+    await fireEvent.press(screen.getByTestId('delete-understand-all'));
+    expect(isDisabled('delete-submit')).toBe(false);
+    await fireEvent.press(screen.getByTestId('delete-submit'));
+    expect(await screen.findByTestId('sign-in-screen')).toBeTruthy();
+    const del = callsTo(server.calls, 'DELETE', '/v1/account');
+    expect(del).toHaveLength(1);
+    // The API contract is unchanged: the body still says confirm: "DELETE".
+    expect(del[0]!.body).toEqual({ confirm: 'DELETE' });
   });
 });
