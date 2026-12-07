@@ -82,12 +82,15 @@ export async function listAllProfiles(api: ApiClient, signal?: AbortSignal): Pro
 /**
  * Add a profile (an adult family member or a child) to the signed-in Account.
  * 201 with the new Profile. 400 reason invalid_display_name,
- * date_of_birth_in_future, date_of_birth_required, guardian_consent_required,
- * guardian_consent_not_applicable or invalid_profile_kind; 403
+ * invalid_date_of_birth (not a real calendar date), date_of_birth_in_future,
+ * date_of_birth_required, guardian_consent_required,
+ * guardian_consent_not_applicable, invalid_profile_kind or
+ * invalid_idempotency_key; 403
  * reauthentication_required (a child needs a recent sign-in); 422
  * child_age_out_of_range, adult_age_out_of_range or profile_limit_reached;
- * 409 idempotency_key_reused, idempotency_request_in_progress or
- * account_not_provisioned. The caller sends a new `idempotencyKey` for every
+ * 409 idempotency_key_reused, idempotency_request_in_progress,
+ * idempotency_resource_gone (a replay after the created Profile was deleted;
+ * no data returned) or account_not_provisioned. The caller sends a new `idempotencyKey` for every
  * submit attempt (the same one again only when the outcome is unknown). The
  * 201 body also carries account_id and created_at; the schema ignores them.
  */

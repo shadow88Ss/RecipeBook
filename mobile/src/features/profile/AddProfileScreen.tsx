@@ -100,6 +100,11 @@ class ReauthFailed extends Error {
 
 const REASON_MESSAGES: Record<string, MessageKey> = {
   invalid_display_name: 'addProfile.invalid.name',
+  invalid_date_of_birth: 'addProfile.invalid.dobFormat',
+  // The app sends its own keys; a rejected one gets a new key next time.
+  invalid_idempotency_key: 'addProfile.error.conflictUnknown',
+  // A replay after the created profile was deleted: no data comes back.
+  idempotency_resource_gone: 'addProfile.error.resourceGone',
   date_of_birth_in_future: 'addProfile.invalid.dobFuture',
   date_of_birth_required: 'addProfile.invalid.dobRequired',
   guardian_consent_required: 'addProfile.invalid.consent',
@@ -119,7 +124,7 @@ export function addProfileFailureText(error: unknown): string {
   if (error instanceof ReauthFailed) return t(error.messageKey);
   if (isApiError(error)) {
     const byReason = error.reason ? REASON_MESSAGES[error.reason] : undefined;
-    if ((error.kind === 'validation' || error.kind === 'unprocessable') && byReason) return t(byReason);
+    if ((error.kind === 'validation' || error.kind === 'unprocessable' || error.kind === 'conflict') && byReason) return t(byReason);
     if (error.kind === 'validation') return t('addProfile.error.validation');
     if (error.kind === 'unprocessable') return t('addProfile.error.unprocessable');
     if (error.kind === 'forbidden') return isReauthRequired(error) ? t('yourData.reauth.expired') : t('addProfile.error.forbidden');
