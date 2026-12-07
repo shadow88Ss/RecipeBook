@@ -58,6 +58,7 @@ export function mapProfileCreateDbError(err: unknown): unknown {
   const code = e?.code;
   const reason = typeof e?.message === 'string' ? e.message : '';
   if (code === '42501') return AppError.unauthenticated();
+  if (isInvalidDateDbError(err)) return invalidDateOfBirth();
   if (code === 'P0401') {
     return new AppError(ErrorCode.FORBIDDEN, 'Please sign in again to continue.', { reason: 'reauthentication_required' });
   }
@@ -79,12 +80,27 @@ export function mapProfileCreateDbError(err: unknown): unknown {
   return err;
 }
 
+/** D-014 — 22008 (datetime_field_overflow) / 22007 (invalid_datetime_format):
+ * Postgres refused a date of birth the request schema let through. The
+ * schema rejects impossible dates first; this is the second line, so such a
+ * date is a 400, never a 500. The database message (which echoes the value)
+ * is not passed on. */
+function isInvalidDateDbError(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return code === '22008' || code === '22007';
+}
+
+function invalidDateOfBirth(): AppError {
+  return AppError.validation('The date of birth is not a real calendar date.', { reason: 'invalid_date_of_birth' });
+}
+
 /** D-013 — PATCH may not clear a child's date of birth: CHECK
  * profile_child_requires_dob (23514) refuses it; that is a client error, not
  * a server failure. Matched by constraint name (PostgREST and pg both
  * report it); the error detail (which echoes the row) is never passed on. */
 export function mapProfileUpdateDbError(err: unknown): unknown {
   const e = err as { code?: unknown; message?: unknown; constraint?: unknown } | null;
+  if (isInvalidDateDbError(err)) return invalidDateOfBirth();
   if (e?.code !== '23514') return err;
   const text = `${typeof e.constraint === 'string' ? e.constraint : ''} ${typeof e.message === 'string' ? e.message : ''}`;
   if (text.includes('profile_child_requires_dob')) {

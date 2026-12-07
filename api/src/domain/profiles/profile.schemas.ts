@@ -40,10 +40,24 @@ export type PediatricProfileDto = z.infer<typeof pediatricProfileDtoSchema>;
 
 export type AnyProfileDto = ProfileDto | PediatricProfileDto;
 
+/** D-014: true only for a YYYY-MM-DD date that exists on the calendar
+ * (year 0001 or later, as Postgres `date` accepts). `Date.parse('2023-02-30')`
+ * is a valid timestamp in V8 (it rolls over to 2 March), so the date is
+ * built from its parts and must round-trip unchanged. */
+export function isRealCalendarDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (year < 1) return false;
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 const isoDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'date_of_birth must be an ISO date (YYYY-MM-DD).')
-  .refine((value) => !Number.isNaN(Date.parse(value)), 'date_of_birth must be a valid calendar date.')
+  .refine(isRealCalendarDate, { message: 'date_of_birth must be a real calendar date.', params: { reason: 'invalid_date_of_birth' } })
   .refine((value) => Date.parse(value) <= Date.now(), { message: 'date_of_birth must not be in the future.', params: { reason: 'date_of_birth_in_future' } });
 
 /** Layer 4B §2 — only the two fields Profile's own Data Dictionary marks

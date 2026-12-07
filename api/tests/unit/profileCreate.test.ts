@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { AppError } from '../../src/lib/errors';
-import { profileCreateSchema } from '../../src/domain/profiles/profile.schemas';
+import { isRealCalendarDate, profileCreateSchema, profilePatchSchema } from '../../src/domain/profiles/profile.schemas';
 import { adultCutoff, dateOfBirthViolation, mapProfileCreateDbError, mapProfileUpdateDbError, ProfileService } from '../../src/domain/profiles/profile.service';
 import type { ProfileRepository } from '../../src/domain/profiles/profile.repository';
 import type { ScopedDbClient, ScopedDbFactory } from '../../src/lib/scopedDb';
@@ -181,5 +181,32 @@ describe('ProfileService.createProfile', () => {
       throw dbErr('P0422', 'profile_limit_reached');
     });
     await expect(failing.service.createProfile(auth, { kind: 'adult', display_name: 'Z' })).rejects.toMatchObject({ httpStatus: 422, details: { reason: 'profile_limit_reached' } });
+  });
+});
+
+describe('D-014: impossible calendar dates are a 400 invalid_date_of_birth, never a 500', () => {
+  it('isRealCalendarDate accepts real dates (incl. 29 February in a leap year) and refuses rolled-over ones', () => {
+    for (const d of ['2024-02-29', '2000-02-29', '1980-12-31', '0001-01-01', '2023-04-30']) expect(isRealCalendarDate(d), d).toBe(true);
+    for (const d of ['2023-02-29', '1900-02-29', '2023-02-30', '2023-04-31', '2023-13-01', '2023-00-10', '2023-01-00', '2023-01-32', '0000-01-01', '2023-1-01', 'abcd-ef-gh'])
+      expect(isRealCalendarDate(d), d).toBe(false);
+  });
+
+  it('the create and patch schemas tag an impossible date with reason invalid_date_of_birth', () => {
+    const create = profileCreateSchema.safeParse({ kind: 'child', display_name: 'Y', date_of_birth: '2023-02-30', guardian_consent: true });
+    expect(create.success).toBe(false);
+    expect(create.error?.issues.some((i) => ((i as { params?: { reason?: string } }).params)?.reason === 'invalid_date_of_birth')).toBe(true);
+    const patch = profilePatchSchema.safeParse({ date_of_birth: '1980-02-30' });
+    expect(patch.success).toBe(false);
+    expect(patch.error?.issues.some((i) => ((i as { params?: { reason?: string } }).params)?.reason === 'invalid_date_of_birth')).toBe(true);
+  });
+
+  it.each(['22008', '22007'])('database %s maps to 400 invalid_date_of_birth on create and on update, without the database message', (code) => {
+    const dbErr = { code, message: 'date/time field value out of range: "2023-02-30"' };
+    for (const mapped of [mapProfileCreateDbError(dbErr), mapProfileUpdateDbError(dbErr)]) {
+      expect(mapped).toBeInstanceOf(AppError);
+      expect((mapped as AppError).httpStatus).toBe(400);
+      expect((mapped as AppError).details?.reason).toBe('invalid_date_of_birth');
+      expect(JSON.stringify((mapped as AppError).details) + (mapped as AppError).message).not.toContain('2023-02-30');
+    }
   });
 });

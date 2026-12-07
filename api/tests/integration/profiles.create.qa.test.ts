@@ -96,26 +96,26 @@ describe('QA: consent', () => {
 });
 
 describe('QA: impossible calendar dates never reach the database as a 500', () => {
-  // D-014 (open): Date.parse('2023-02-30') is a valid timestamp in V8 (rolls
-  // over to 2 March), so the schema's calendar check lets it through and
-  // Postgres refuses the cast (22008, unmapped) -> 500. These two cases state
-  // the requirement and are marked `it.fails` until D-014 is fixed: vitest
-  // reports them as passing only while they still fail, so the fix commit
-  // MUST change `it.fails` back to `it` (once the bug is fixed, `it.fails` turns red).
-  it.fails('2023-02-30 / 2023-04-31 on POST (child and adult) are a 400, not a 500; nothing written', async () => {
+  // D-014 (fixed): Date.parse('2023-02-30') is a valid timestamp in V8 (rolls
+  // over to 2 March), so the schema's calendar check let it through and
+  // Postgres refused the cast (22008, unmapped) -> 500. Now the schema
+  // rejects it (400 invalid_date_of_birth) and 22008/22007 map to 400.
+  it('2023-02-30 / 2023-04-31 on POST (child and adult) are a 400, not a 500; nothing written', async () => {
     const before = await countOwned(SEED.accountA);
     for (const dob of ['2023-02-30', '2023-04-31', '1980-02-30']) {
       const child = dob.startsWith('2023');
       const body = child ? { kind: 'child', display_name: 'QA bad date', date_of_birth: dob, guardian_consent: true } : { kind: 'adult', display_name: 'QA bad date', date_of_birth: dob };
       const res = await post(SEED.accountA, body, { age: 10 });
       expect(res.status, `${dob} ${JSON.stringify(res.body)}`).toBe(400);
+      expect(res.body.error.details.reason).toBe('invalid_date_of_birth');
     }
     expect(await countOwned(SEED.accountA)).toBe(before);
   });
 
-  it.fails('2023-02-30 on PATCH date_of_birth is a 400, not a 500', async () => {
+  it('2023-02-30 on PATCH date_of_birth is a 400, not a 500', async () => {
     const res = await request(app).patch(`/v1/profiles/${SEED.profileChild}`).set('Authorization', bearer(SEED.accountFullManagement)).send({ date_of_birth: '2023-02-30' });
     expect(res.status, JSON.stringify(res.body)).toBe(400);
+    expect(res.body.error.details.reason).toBe('invalid_date_of_birth');
   });
 });
 

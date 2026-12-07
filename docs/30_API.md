@@ -965,6 +965,7 @@ Rules:
 | Status | Code | reason | When |
 |---|---|---|---|
 | 400 | VALIDATION_ERROR | `invalid_idempotency_key` | `Idempotency-Key` header present but not 1–255 characters of `A-Z a-z 0-9 _ -` (D-018); the value is not echoed |
+| 400 | VALIDATION_ERROR | `invalid_date_of_birth` | `date_of_birth` is `YYYY-MM-DD` but not a real calendar date (e.g. `2023-02-30`, `2023-04-31`, year `0000`); request schema, and the database's 22008/22007 as a second line (D-014). Same on `PATCH /v1/profiles/{profile_id}` |
 | 400 | VALIDATION_ERROR | `date_of_birth_required`, `guardian_consent_required`, `guardian_consent_not_applicable`, `date_of_birth_in_future`, `invalid_display_name`, `invalid_profile_kind` | request schema (also lists `details.issues`) or the database's 22023 |
 | 401 | UNAUTHENTICATED | — | no or invalid token (database 42501) |
 | 403 | FORBIDDEN | `reauthentication_required` | child without a recent sign-in (P0401); same shape as the delete endpoints |
