@@ -4,7 +4,10 @@ import { t } from '../../i18n';
 
 export default function AppLayout() {
   return (
-    <Stack>
+    // The tab group has no header of its own, so iOS would label every back
+    // button with its route name "(tabs)" (seen on the owner's iPhone,
+    // D-011). Show the back chevron only.
+    <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal' }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="log-item" options={{ title: t('logItem.title') }} />
       <Stack.Screen name="scan" options={{ title: t('scan.title') }} />
