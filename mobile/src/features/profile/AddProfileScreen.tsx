@@ -9,8 +9,9 @@
 // - Adding a child needs a recent sign-in: on 403 reauthentication_required
 //   the user re-enters their password, the app signs in again and retries once.
 // - Every submit attempt has its own Idempotency-Key. The key is kept only
-//   when the previous attempt's outcome is unknown (offline or timed out) and
-//   the request is unchanged, so a lost answer can never add a profile twice.
+//   when the previous attempt's outcome is unknown (offline, timed out, or the
+//   server still saving it) and the request is unchanged, so a lost answer can
+//   never add a profile twice.
 // - On success the current selection is pinned BEFORE the profile list is
 //   refreshed: an account with one auto-selected profile would otherwise have
 //   no selection once it has two, and the app would jump to "Choose a profile".
@@ -121,15 +122,26 @@ export function addProfileFailureText(error: unknown): string {
     if (error.kind === 'validation') return t('addProfile.error.validation');
     if (error.kind === 'unprocessable') return t('addProfile.error.unprocessable');
     if (error.kind === 'forbidden') return isReauthRequired(error) ? t('yourData.reauth.expired') : t('addProfile.error.forbidden');
-    if (error.kind === 'conflict') return t('addProfile.error.conflict');
+    if (error.kind === 'conflict') {
+      if (error.reason === 'idempotency_key_reused') return t('addProfile.error.conflict');
+      if (error.reason === 'idempotency_request_in_progress') return t('addProfile.error.inProgress');
+      if (error.reason === 'account_not_provisioned') return t('addProfile.error.notProvisioned');
+      return t('addProfile.error.conflictUnknown');
+    }
   }
   return errorMessage(error);
 }
 
 const newIdempotencyKey = () => `profile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}${Math.random().toString(36).slice(2, 12)}`;
 
-/** Outcome unknown: the server may have created the profile, so a retry must reuse the key. */
-const outcomeUnknown = (error: unknown) => isApiError(error) && (error.kind === 'offline' || error.kind === 'timeout');
+/**
+ * Retry with the same key when the outcome is unknown (offline, timed out) or
+ * the server is still working on that key (409 idempotency_request_in_progress):
+ * the profile may be created, so a new key could add it twice. The API stores
+ * only 2xx answers, so any other failure gets a new key next time.
+ */
+const keepKeyAfter = (error: unknown) =>
+  isApiError(error) && (error.kind === 'offline' || error.kind === 'timeout' || (error.kind === 'conflict' && error.reason === 'idempotency_request_in_progress'));
 
 interface Attempt {
   body: ProfileCreate;
@@ -175,7 +187,7 @@ export function AddProfileScreen({ onDone }: { onDone: () => void }) {
       try {
         return await createProfile(api, body, key);
       } catch (error) {
-        if (lastKey.current?.key === key) lastKey.current.reusable = outcomeUnknown(error);
+        if (lastKey.current?.key === key) lastKey.current.reusable = keepKeyAfter(error);
         throw error;
       }
     },

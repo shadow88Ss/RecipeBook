@@ -300,6 +300,9 @@ export const en = {
   'addProfile.error.limit': 'Your account already has the most profiles allowed. Delete a profile you no longer need before adding another.',
   'addProfile.error.forbidden': 'Your account is not allowed to add this profile. Nothing was added.',
   'addProfile.error.conflict': 'This was already sent with different details. Check your profiles, then try again.',
+  'addProfile.error.inProgress': 'Still saving, please wait a moment and try again.',
+  'addProfile.error.notProvisioned': 'Your account is not fully set up yet. Sign out and sign in again. If this keeps happening, please contact support.',
+  'addProfile.error.conflictUnknown': 'This profile could not be added right now. Check your profiles, then try again.',
   'addProfile.error.unprocessable': 'This profile could not be added as entered. Check the details, then try again.',
   // Layer 12C — Recipe Book
   'recipes.title': 'Recipes',

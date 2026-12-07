@@ -85,8 +85,11 @@ export async function listAllProfiles(api: ApiClient, signal?: AbortSignal): Pro
  * date_of_birth_in_future, date_of_birth_required, guardian_consent_required,
  * guardian_consent_not_applicable or invalid_profile_kind; 403
  * reauthentication_required (a child needs a recent sign-in); 422
- * child_age_out_of_range, adult_age_out_of_range or profile_limit_reached.
- * The caller sends a new `idempotencyKey` for every submit attempt.
+ * child_age_out_of_range, adult_age_out_of_range or profile_limit_reached;
+ * 409 idempotency_key_reused, idempotency_request_in_progress or
+ * account_not_provisioned. The caller sends a new `idempotencyKey` for every
+ * submit attempt (the same one again only when the outcome is unknown). The
+ * 201 body also carries account_id and created_at; the schema ignores them.
  */
 export function createProfile(api: ApiClient, profile: ProfileCreate, idempotencyKey: string): Promise<Profile> {
   return api.request('/v1/profiles', { method: 'POST', body: profile, schema: profileCreatedSchema, idempotencyKey });

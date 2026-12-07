@@ -308,7 +308,11 @@ describe('Add a profile: every server refusal has a plain message and adds nothi
     ['422 profile_limit_reached', apiError(422, 'UNPROCESSABLE', { reason: 'profile_limit_reached' }), /already has the most profiles allowed/],
     ['422 unknown reason', apiError(422, 'UNPROCESSABLE', { reason: 'something_new' }), /could not be added as entered/],
     ['403 without reauth', apiError(403, 'FORBIDDEN'), /not allowed to add this profile/],
-    ['409 idempotency conflict', apiError(409, 'CONFLICT'), /already sent with different details/],
+    ['409 idempotency_key_reused', apiError(409, 'CONFLICT', { reason: 'idempotency_key_reused' }), /already sent with different details/],
+    ['409 idempotency_request_in_progress', apiError(409, 'CONFLICT', { reason: 'idempotency_request_in_progress' }), 'Still saving, please wait a moment and try again.'],
+    ['409 account_not_provisioned', apiError(409, 'CONFLICT', { reason: 'account_not_provisioned' }), /not fully set up yet\. Sign out and sign in again.*contact support/],
+    ['409 unknown reason', apiError(409, 'CONFLICT', { reason: 'something_new' }), /could not be added right now/],
+    ['409 without a reason', apiError(409, 'CONFLICT'), /could not be added right now/],
     ['500', apiError(500, 'INTERNAL'), 'Something went wrong on our side.'],
   ])('%s', async (_name, route, message) => {
     const { server } = await renderAdd(route);
@@ -349,6 +353,42 @@ describe('Add a profile: every server refusal has a plain message and adds nothi
     expect(keys).toHaveLength(3);
     expect(keys[1]).toBe(keys[0]);
     expect(keys[2]).not.toBe(keys[1]);
+  });
+
+  it('keeps the same key after 409 idempotency_request_in_progress, and a new one after idempotency_key_reused', async () => {
+    let attempts = 0;
+    const { server } = await renderAdd(() => {
+      attempts += 1;
+      if (attempts === 1) return apiError(409, 'CONFLICT', { reason: 'idempotency_request_in_progress' })();
+      if (attempts === 2) return apiError(409, 'CONFLICT', { reason: 'idempotency_key_reused' })();
+      return json(201, profileDto(PROFILE_C, 'Lee'));
+    });
+    await fillAdult('Lee');
+    await submit();
+    expect(await screen.findByText('Still saving, please wait a moment and try again.')).toBeTruthy();
+    await submit();
+    expect(await screen.findByText(/already sent with different details/)).toBeTruthy();
+    await submit();
+    expect(await screen.findByTestId('add-profile-done')).toBeTruthy();
+    const keys = posts(server.calls).map((c) => c.headers['idempotency-key']);
+    expect(keys).toHaveLength(3);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[1]);
+  });
+
+  it('a new key after account_not_provisioned (the API stores only 2xx answers)', async () => {
+    let attempts = 0;
+    const { server } = await renderAdd(() => {
+      attempts += 1;
+      return attempts === 1 ? apiError(409, 'CONFLICT', { reason: 'account_not_provisioned' })() : json(201, profileDto(PROFILE_C, 'Lee'));
+    });
+    await fillAdult('Lee');
+    await submit();
+    expect(await screen.findByText(/not fully set up yet/)).toBeTruthy();
+    await submit();
+    expect(await screen.findByTestId('add-profile-done')).toBeTruthy();
+    const keys = posts(server.calls).map((c) => c.headers['idempotency-key']);
+    expect(keys[1]).not.toBe(keys[0]);
   });
 
   it('does not reuse the key when the request changed after an offline attempt', async () => {
@@ -400,6 +440,13 @@ describe('Add a profile: client and contract', () => {
   it('the 201 body is the GET /v1/profiles item shape', () => {
     expect(profileCreatedSchema.safeParse(kidDto(PROFILE_B, 'Kid')).success).toBe(true);
     expect(profileCreatedSchema.safeParse({ id: PROFILE_B, display_name: 'Kid' }).success).toBe(false);
+  });
+
+  it('accepts the extra account_id and created_at fields of the 201 body', () => {
+    const body = { id: PROFILE_B, account_id: '22222222-2222-4222-8222-222222222222', display_name: 'Kid', is_child: true, date_of_birth: '2018-03-04', created_at: '2026-12-07T08:00:00Z', access_scope: 'full_management' };
+    const parsed = profileCreatedSchema.safeParse(body);
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).toMatchObject({ id: PROFILE_B, display_name: 'Kid', is_child: true, access_scope: 'full_management' });
   });
 
   it('failure text never falls back to server wording', () => {
