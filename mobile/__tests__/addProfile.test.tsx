@@ -320,6 +320,9 @@ describe('Add a profile: recent sign-in for a child', () => {
 describe('Add a profile: every server refusal has a plain message and adds nothing', () => {
   it.each([
     ['400 invalid_display_name', apiError(400, 'VALIDATION_ERROR', { reason: 'invalid_display_name' }), 'Enter a name of 1 to 200 characters.'],
+    ['400 invalid_date_of_birth', apiError(400, 'VALIDATION_ERROR', { reason: 'invalid_date_of_birth' }), 'Enter the date of birth as YYYY-MM-DD, for example 2015-04-23.'],
+    ['400 invalid_idempotency_key', apiError(400, 'VALIDATION_ERROR', { reason: 'invalid_idempotency_key' }), 'This profile could not be added right now. Check your profiles, then try again.'],
+    ['409 idempotency_resource_gone', apiError(409, 'CONFLICT', { reason: 'idempotency_resource_gone' }), 'This profile was removed. Check your profiles, then try again.'],
     ['400 date_of_birth_in_future', apiError(400, 'VALIDATION_ERROR', { reason: 'date_of_birth_in_future' }), 'The date of birth cannot be in the future.'],
     ['400 date_of_birth_required', apiError(400, 'VALIDATION_ERROR', { reason: 'date_of_birth_required' }), "Enter the child's date of birth."],
     ['400 guardian_consent_required', apiError(400, 'VALIDATION_ERROR', { reason: 'guardian_consent_required' }), /Tick the box to confirm/],
@@ -397,6 +400,25 @@ describe('Add a profile: every server refusal has a plain message and adds nothi
     expect(keys).toHaveLength(3);
     expect(keys[1]).toBe(keys[0]);
     expect(keys[2]).not.toBe(keys[1]);
+  });
+
+  it.each([
+    ['409 idempotency_resource_gone', apiError(409, 'CONFLICT', { reason: 'idempotency_resource_gone' }), /This profile was removed/],
+    ['400 invalid_idempotency_key', apiError(400, 'VALIDATION_ERROR', { reason: 'invalid_idempotency_key' }), /could not be added right now/],
+  ])('a new key after %s', async (_name, refusal, message) => {
+    let attempts = 0;
+    const { server } = await renderAdd(() => {
+      attempts += 1;
+      return attempts === 1 ? refusal() : json(201, profileDto(PROFILE_C, 'Lee'));
+    });
+    await fillAdult('Lee');
+    await submit();
+    expect(await screen.findByText(message)).toBeTruthy();
+    await submit();
+    expect(await screen.findByTestId('add-profile-done')).toBeTruthy();
+    const keys = posts(server.calls).map((c) => c.headers['idempotency-key']);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).not.toBe(keys[0]);
   });
 
   it('a new key after account_not_provisioned (the API stores only 2xx answers)', async () => {

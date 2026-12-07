@@ -99,6 +99,9 @@ describe('error reasons: same strings on both sides', () => {
   // 30_API.md §35 error table for POST /v1/profiles.
   const byKind: Record<string, ApiErrorKind> = {
     invalid_display_name: 'validation',
+    invalid_date_of_birth: 'validation',
+    invalid_idempotency_key: 'validation',
+    idempotency_resource_gone: 'conflict',
     date_of_birth_in_future: 'validation',
     date_of_birth_required: 'validation',
     guardian_consent_required: 'validation',
