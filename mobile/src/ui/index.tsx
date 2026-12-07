@@ -187,6 +187,37 @@ export function Choice({ label, selected, onPress, testID }: { label: string; se
   );
 }
 
+/** A tickable statement (consent). The state is spoken and shown with a tick, not by colour alone. */
+export function Checkbox({ label, checked, onChange, testID }: { label: string; checked: boolean; onChange: (checked: boolean) => void; testID?: string }) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityState={{ checked }}
+      onPress={() => onChange(!checked)}
+      testID={testID}
+      style={{ minHeight: theme.touchTarget, flexDirection: 'row', alignItems: 'flex-start', gap: theme.space.md, paddingVertical: theme.space.sm }}
+    >
+      <View
+        style={{
+          width: 24,
+          height: 24,
+          marginTop: 2,
+          borderRadius: theme.radius.sm,
+          borderWidth: 2,
+          borderColor: checked ? theme.color.primary : theme.color.border,
+          backgroundColor: checked ? theme.color.primary : theme.color.background,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {checked ? <RNText style={{ color: theme.color.onPrimary, fontWeight: '700' }}>✓</RNText> : null}
+      </View>
+      <RNText style={{ flex: 1, fontSize: theme.font.body, color: theme.color.text, textAlign: 'auto' }}>{label}</RNText>
+    </Pressable>
+  );
+}
+
 export function ChoiceRow({ children }: { children: ReactNode }) {
   return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.sm }}>{children}</View>;
 }

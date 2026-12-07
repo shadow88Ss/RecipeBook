@@ -951,3 +951,33 @@ Rules:
 - `403 FORBIDDEN` `details.reason = "reauthentication_required"` — no sign-in in the last 5 minutes (checked first). `403 FORBIDDEN` (no reason) — the caller can see the Profile through a guardian grant but does not own it. `404 NOT_FOUND` — no access at all, or no such Profile (non-disclosing, §12). `409 CONFLICT` `details.reason = "profile_has_shared_records"` — another Profile's or Account's history uses a record of this Profile (e.g. a variant of its recipe); nothing is changed. `422 UNPROCESSABLE` `details.reason = "use_account_deletion"` — the Account's last adult Profile; use `DELETE /v1/account`.
 - `UNPROCESSABLE` (HTTP 422) is a new error code of the common envelope (§6, §12).
 - Deleted: every profile-scoped row (same table list as account deletion), all guardian grants on a child (active and revoked), recipes authored under the Profile, import jobs requested under it (raw content cascades). Kept: account-level rows, existing audit rows (unchanged); one `audit_event` row `profile_deleted` is added (payload `{ profile_kind }` only).
+
+## 35. Add a profile (built 2026-12-07; migration 20261207120000 approved by db-reviewer, not yet on DEV)
+
+`POST /v1/profiles` creates one adult or child Profile owned by the caller's Account through `create_my_profile(p_display_name, p_is_child, p_date_of_birth, p_guardian_consent)` (`supabase/migrations/20261207120000_create_my_profile.sql`, SECURITY DEFINER, called with the caller's own token). `201` with the standard Profile DTO (§12; the same shape as a `GET /v1/profiles` item: `id, account_id, display_name, is_child, date_of_birth, created_at, access_scope`; `access_scope` is `full_management`).
+
+- Body (strict: unknown fields such as `account_id`, `is_child`, a scope or `consented_at` are a 400, not stripped): `{ "kind": "adult" | "child", "display_name": string (trimmed, 1–200), "date_of_birth"?: "YYYY-MM-DD" | null, "guardian_consent"?: true }`.
+  - child: `date_of_birth` required; `guardian_consent` must be `true`.
+  - adult: `date_of_birth` optional; `guardian_consent` must be absent.
+- Rules (database, one transaction): a child is under 18 on the creation date (UTC); an adult's date of birth, if given, makes them 18 or over; creating a child needs a sign-in in the last 5 minutes; at most 10 Profiles per Account. A child also gets the caller's `full_management` guardian grant (`consented_at = now()`) and a child extension with the pediatric workflow off. One `audit_event` row `profile_created` (payload `{ profile_kind }` only).
+- Errors (`error.details.reason` carries the code):
+
+| Status | Code | reason | When |
+|---|---|---|---|
+| 400 | VALIDATION_ERROR | `invalid_idempotency_key` | `Idempotency-Key` header present but not 1–255 characters of `A-Z a-z 0-9 _ -` (D-018); the value is not echoed |
+| 400 | VALIDATION_ERROR | `invalid_date_of_birth` | `date_of_birth` is `YYYY-MM-DD` but not a real calendar date (e.g. `2023-02-30`, `2023-04-31`, year `0000`); request schema, and the database's 22008/22007 as a second line (D-014). Same on `PATCH /v1/profiles/{profile_id}` |
+| 400 | VALIDATION_ERROR | `date_of_birth_required`, `guardian_consent_required`, `guardian_consent_not_applicable`, `date_of_birth_in_future`, `invalid_display_name`, `invalid_profile_kind` | request schema (also lists `details.issues`) or the database's 22023 |
+| 401 | UNAUTHENTICATED | — | no or invalid token (database 42501) |
+| 403 | FORBIDDEN | `reauthentication_required` | child without a recent sign-in (P0401); same shape as the delete endpoints |
+| 409 | CONFLICT | `idempotency_key_reused` | same `Idempotency-Key` with a different body |
+| 409 | CONFLICT | `idempotency_request_in_progress` | same key while the first request is still running |
+| 409 | CONFLICT | `idempotency_resource_gone` | same key and body, but the Profile that request created no longer exists or is no longer visible to the caller (e.g. deleted); none of its data is returned (D-018) |
+| 409 | CONFLICT | `account_not_provisioned` | the caller has no Account row (database 23503); no database detail is returned |
+| 422 | UNPROCESSABLE | `child_age_out_of_range`, `adult_age_out_of_range`, `profile_limit_reached` | database P0422 |
+
+- Idempotency (§12): optional `Idempotency-Key` header, scoped per (Account, route, key); format 1–255 characters of `[A-Za-z0-9_-]` (the app's `profile-<base36 time>-<random>` fits). Only a 2xx result is remembered, and only as `{ request fingerprint, status, profile id }` — never the response body or any personal data (D-018). A replay with the same key and body re-reads that Profile through the caller's RLS-scoped `GET` path and returns the original status with the Profile **as it is now**; if it no longer exists (deleted, 00_Master/33 §4) the replay is `409 CONFLICT` `idempotency_resource_gone` (409 rather than 404 so it stays in the idempotency reason family and is not confused with a wrong path). A refused request (4xx) is not stored, so the same key may be retried after, for example, signing in again. The store is in memory (one API instance on DEV), bounded by a 24-hour TTL and a 10,000-entry least-recently-used cap; a forgotten key behaves like a new request. A multi-instance deployment needs a shared store.
+- Logs: request id, path and status only; never the name or the date of birth.
+
+**`PATCH /v1/profiles/{profile_id}` date-of-birth rules (D-013, same day):** a change to `date_of_birth` follows the create rules. Child: `null` → 400 `date_of_birth_required`; 18 or over today → 422 `child_age_out_of_range`. Adult: `null` allowed; under 18 → 422 `adult_age_out_of_range`. Any future date → 400 `date_of_birth_in_future`. Checked in the API after the scope check (a database trigger is a planned follow-up); the CHECK `profile_child_requires_dob` violation is also mapped to 400 as a second line.
+
+**Validation reasons (all endpoints):** when a request-schema issue carries a stable reason code, the 400 `details` adds `reason` next to `issues` (additive; no existing body changes).

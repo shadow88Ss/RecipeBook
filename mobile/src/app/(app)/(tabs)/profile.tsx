@@ -4,5 +4,5 @@ import { ProfileSettingsScreen } from '../../../features/misc/screens';
 
 export default function ProfileTab() {
   const router = useRouter();
-  return <ProfileSettingsScreen onDeleteProfile={() => router.push('/delete-profile')} />;
+  return <ProfileSettingsScreen onAddProfile={() => router.push('/add-profile')} onDeleteProfile={() => router.push('/delete-profile')} />;
 }

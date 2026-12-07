@@ -19,6 +19,8 @@ export interface RequestOptions<T> {
   schema: z.ZodType<T>;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** Sent as the `Idempotency-Key` header so the server never applies the same write twice. */
+  idempotencyKey?: string;
 }
 
 export interface ApiClientDeps {
@@ -87,6 +89,7 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
       };
       const hasBody = options.body !== undefined;
       if (hasBody) headers['Content-Type'] = 'application/json';
+      if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
 
       const controller = new AbortController();
       let timedOut = false;
