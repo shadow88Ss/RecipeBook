@@ -48,8 +48,14 @@ if [ ${#pending[@]} -eq 0 ]; then
   exit 0
 fi
 
+REVIEW_DIR="${REVIEW_DIR:-docs/db-reviews}"
 for f in "${pending[@]}"; do
   base=$(basename "$f" .sql); version=${base%%_*}
+  # Owner rule 2026-12-07: only migrations the db-reviewer approved go to DEV.
+  if ! grep -qx 'Verdict: APPROVE' "$REVIEW_DIR/$version.md" 2>/dev/null; then
+    echo "::error::$base has no approving review ($REVIEW_DIR/$version.md with 'Verdict: APPROVE'). Nothing was applied."
+    exit 1
+  fi
   if [[ "$version" < "$latest_applied" ]]; then
     echo "::error::$base is older than the newest applied migration ($latest_applied). Out-of-order migrations need a manual decision; nothing was applied."
     exit 1

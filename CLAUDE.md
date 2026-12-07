@@ -10,7 +10,7 @@ MyRecipeBook is an AI nutrition platform: an Expo (React Native) app in `mobile/
 The owner (safaa) is the product owner, works from an iPhone, and is in Asia/Dubai time. Manual steps for the owner are written one step at a time, phone-first.
 
 ## Team
-Agent definitions live in `.claude/agents/`: tech-lead (orchestrator), backend-dev, mobile-dev, db-engineer, nutrition-validator, qa-engineer, devops-release, security-auditor, ux-reviewer. The tech lead plans and assigns; independent tasks run in parallel in separate worktrees; QA verifies work it did not write.
+Agent definitions live in `.claude/agents/`: tech-lead (orchestrator), backend-dev, mobile-dev, db-engineer, nutrition-validator, qa-engineer, devops-release, security-auditor, ux-reviewer, db-reviewer (decides DEV database changes for the owner). The tech lead plans and assigns; independent tasks run in parallel in separate worktrees; QA verifies work it did not write.
 
 ## Tracking (keep current in the same commit as the work)
 - `docs/AUTONOMOUS_DEVELOPMENT_PLAN.md` — how work flows, backlog order
@@ -62,8 +62,17 @@ A defect whose fix needs a physical-device check stays open (status `awaiting iP
 - Credentials only in approved secret stores (GitHub Actions secrets, Render env vars, EAS secrets). Never in source, logs, reports or chat. DEV and future production credentials are separate; production secrets are never added to DEV stores or given to development agents.
 - The defect register records severity, owner, root cause, fix commit and verification evidence (with its level) for every defect.
 
+## Database changes: db-reviewer decides for the owner (owner rule 2026-12-07)
+The owner delegated DEV database decisions: "an agent to cross check between database changes and consistency without breaking any future expansion or existing build which will decide on behalf of me".
+- Every migration or RLS change is reviewed by the `db-reviewer` agent (never its author) before it is merged into the DEV branch. Its review lives in `docs/db-reviews/<version>.md`.
+- `Verdict: APPROVE` replaces the owner's approval for DEV. CI's `migrate-dev` refuses to apply any migration without that review file.
+- The reviewer escalates to the owner (verdict ESCALATE) for production, destroying existing user data, nutrition calculation policy, product choices with no recognised standard, and real customer data.
+
+## Product defaults follow recognised standards (owner rule 2026-12-07)
+"I need standards apply to common defaults such as age." Common defaults follow a named recognised standard instead of asking the owner, and the decision record names it. Examples: a child is under 18 (UAE Federal Law 3/2016 "Wadeema", UN Convention on the Rights of the Child); a parent or guardian consents for a child and only necessary child data is collected (UAE PDPL, Federal Decree-Law 45/2021; 00_Master §10.1). Ask the owner only when no standard exists and the choice changes what the app does.
+
 ## Owner approval required (stop and ask)
-- Database migrations and RLS changes (even on DEV), and applying data loads to DEV after their dry run
+- Database changes the db-reviewer escalates, and applying data loads to DEV after their dry run
 - Nutrition calculation policies (how amounts, servings, nutrients or food mappings are calculated or assumed)
 - Any production deploy or production database action
 - Destructive database operations (DROP, TRUNCATE, broad DELETE/UPDATE)
