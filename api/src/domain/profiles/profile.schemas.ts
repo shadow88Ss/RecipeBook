@@ -44,7 +44,7 @@ const isoDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'date_of_birth must be an ISO date (YYYY-MM-DD).')
   .refine((value) => !Number.isNaN(Date.parse(value)), 'date_of_birth must be a valid calendar date.')
-  .refine((value) => Date.parse(value) <= Date.now(), 'date_of_birth must not be in the future.');
+  .refine((value) => Date.parse(value) <= Date.now(), { message: 'date_of_birth must not be in the future.', params: { reason: 'date_of_birth_in_future' } });
 
 /** Layer 4B §2 — only the two fields Profile's own Data Dictionary marks
  * user-editable (id/account_id/is_child/created_at/deleted_at are
@@ -63,3 +63,36 @@ export type ProfilePatch = z.infer<typeof profilePatchSchema>;
 /** Privacy P2 — DELETE /v1/profiles/:profile_id must name what it does, so a
  * stray call cannot delete a Profile (same contract as DELETE /v1/account). */
 export const profileDeleteSchema = z.object({ confirm: z.literal('DELETE') }).strict();
+
+/** "Add a profile" — POST /v1/profiles. Strict: unknown fields (account_id,
+ * is_child, scope, consented_at, ...) are rejected, not stripped, because the
+ * owner Account, the child flag and the guardian grant are never
+ * client-settable (30_API.md §13). `kind` decides is_child. The age rules
+ * (child under 18, adult 18 or over), the recent sign-in for a child and the
+ * per-Account cap are decided by create_my_profile() in the database
+ * (20261207120000_create_my_profile.sql); this schema checks only the shape
+ * and the rules that need no stored data. */
+export const PROFILE_KINDS = ['adult', 'child'] as const;
+export type ProfileKind = (typeof PROFILE_KINDS)[number];
+
+export const profileCreateSchema = z
+  .object({
+    kind: z.enum(PROFILE_KINDS),
+    display_name: z.string().trim().min(1).max(200),
+    date_of_birth: isoDateSchema.nullable().optional(),
+    guardian_consent: z.literal(true).optional(),
+  })
+  .strict()
+  .superRefine((body, ctx) => {
+    if (body.kind === 'child') {
+      if (body.date_of_birth === undefined || body.date_of_birth === null) {
+        ctx.addIssue({ code: 'custom', path: ['date_of_birth'], message: 'A child profile needs a date of birth.', params: { reason: 'date_of_birth_required' } });
+      }
+      if (body.guardian_consent !== true) {
+        ctx.addIssue({ code: 'custom', path: ['guardian_consent'], message: "A parent or guardian's consent is required to add a child profile.", params: { reason: 'guardian_consent_required' } });
+      }
+    } else if (body.guardian_consent !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['guardian_consent'], message: 'guardian_consent applies to child profiles only.', params: { reason: 'guardian_consent_not_applicable' } });
+    }
+  });
+export type ProfileCreate = z.infer<typeof profileCreateSchema>;
