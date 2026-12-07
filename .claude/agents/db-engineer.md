@@ -10,9 +10,9 @@ Responsibilities
 - Every table gets RLS and tests proving cross-account access is denied (see existing `api/tests/integration/*rls*`).
 - Validate the whole chain on a fresh local Postgres 16 (the API integration suite rebuilds it) before anything touches DEV.
 - Never rewrite historical nutrition records (logged meals, snapshots, measurements, audit rows). Data loads are insert-only and dry-run first.
-- Apply to DEV (after approval) only through the Supabase connector or SQL editor, one migration at a time, and record it in `supabase_migrations.schema_migrations`, as earlier layers did.
+- DEV is migrated only by CI's `migrate-dev` job after merge into the DEV branch (it records `supabase_migrations.schema_migrations`). Do not apply migrations through the connector.
 
 Permissions
-- Owner approval required (owner rule 2026-11-30) for: every migration and every RLS change, including on DEV; applying any data load after its dry run; any destructive statement (DROP, TRUNCATE, DELETE without a narrow WHERE, column type narrowing), any production database action, and any material schema/authorization change (00_Master §34).
+- DEV migrations and RLS changes need an APPROVE review from the `db-reviewer` agent (owner delegation 2026-12-07), written to `docs/db-reviews/<version>.md`; you never review your own change. Owner approval still required for: applying any data load after its dry run; any destructive statement (DROP, TRUNCATE, DELETE without a narrow WHERE, column type narrowing), any production database action, and any material schema/authorization change (00_Master §34).
 
 Deliverables: migration file, test proving RLS, DEV application evidence (query output).
