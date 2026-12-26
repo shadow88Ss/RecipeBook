@@ -114,7 +114,7 @@ const LINE_NOISE = new Set([
   'minced', 'diced', 'sliced', 'grated', 'shredded', 'crushed', 'peeled', 'trimmed', 'halved', 'quartered', 'beaten', 'melted', 'softened',
   'room', 'temperature', 'cold', 'warm', 'hot', 'packed', 'lightly', 'firmly', 'sifted', 'rinsed', 'washed', 'divided', 'to', 'taste',
   'for', 'serving', 'serve', 'garnish', 'and', 'or', 'cubed', 'cut', 'into', 'pieces', 'piece', 'wedges', 'rings', 'strips', 'inch', 'cm',
-  'mashed', 'pureed', 'zested', 'juiced', 'seeded', 'deseeded', 'stemmed', 'pitted', 'cored', 'torn', 'well', 'good', 'quality', 'organic',
+  'crumbled', 'mashed', 'pureed', 'zested', 'juiced', 'seeded', 'deseeded', 'stemmed', 'pitted', 'cored', 'torn', 'well', 'good', 'quality', 'organic',
   'store-bought', 'homemade', 'florets', 'floret', 'ground', 'ripe', 'whole', 'your', 'favorite', 'favourite', 'such', 'as', 'at', 'if', 'desired', 'needed', 'like',
 ]);
 
@@ -136,9 +136,13 @@ const SYNONYMS: ReadonlyArray<[RegExp, string]> = [
   [/\bbell peppers?\b/g, 'peppers sweet'],
   [/\bcoriander leaves\b/g, 'cilantro'],
   [/\bunsalted\b/g, 'without salt'],
-  [/\bextra[- ]virgin\b/g, ''],
+  // "extra" is dropped from the search term as an amount word, so "virgin" may stand alone.
+  [/\b(?:extra[- ])?virgin\b/g, ''],
   [/\bkosher salt|sea salt\b/g, 'salt'],
-  [/\bbaking soda|bicarbonate of soda|bicarb soda\b/g, 'baking soda'],
+  // "of" may already be gone from the search term ("bicarbonate soda").
+  [/\b(?:baking|bicarb(?:onate)?(?: of)?) soda\b/g, 'baking soda'],
+  // USDA SR Legacy has one raw red tomato; cherry and grape tomatoes are that food.
+  [/\b(?:cherry|grape) tomato(?:es)?\b/g, 'tomatoes'],
   [/(?<!onions )\bscallions?\b/g, 'onions scallions'],
 ];
 

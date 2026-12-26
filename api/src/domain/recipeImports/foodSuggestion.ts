@@ -67,7 +67,7 @@ const MEASURE_WORDS = new Set([
 const PREPARATION_WORDS = new Set([
   'a', 'an', 'of', 'the', 'about', 'approx', 'approximately', 'plus', 'extra', 'more', 'some', 'few', 'optional', 'heaped', 'heaping',
   'level', 'scant', 'generous', 'large', 'medium', 'small', 'big', 'fresh', 'freshly', 'chopped', 'finely', 'roughly', 'coarsely',
-  'thinly', 'thickly', 'minced', 'diced', 'sliced', 'grated', 'shredded', 'crushed', 'peeled', 'trimmed', 'halved', 'quartered',
+  'thinly', 'thickly', 'minced', 'diced', 'sliced', 'grated', 'shredded', 'crumbled', 'crushed', 'peeled', 'trimmed', 'halved', 'quartered',
   'beaten', 'melted', 'softened', 'room', 'temperature', 'cold', 'warm', 'hot', 'packed', 'lightly', 'firmly', 'sifted', 'drained',
   'rinsed', 'washed', 'divided', 'to', 'taste', 'for', 'serving', 'garnish', 'and', 'or',
 ]);
