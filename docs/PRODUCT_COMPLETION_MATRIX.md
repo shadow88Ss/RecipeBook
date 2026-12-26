@@ -32,3 +32,6 @@ Scope: **Release** = approved for the first release (00_Master Phases 0–5 plus
 | 22 | Release quality gate (clinical safety, acceptance criteria) | Release | — | — | Missing | Specs 34–36 not in repo |
 
 Specs referenced by 00_Master §26 that are **not in the repository**: 01–28, 31, 32, 34–36. Only 00, 29, 30, 33, 37, 40 and `fragments/` exist. Requirements for rows marked "needs spec" come from the owner's layer prompts instead (D-007).
+
+**2026-12-26 live verification sweep:** a DEV live-check job now exists for rows 4, 6, 10 and 12 (import > nutrition > plan > grocery, `.github/workflows/live-check.yml`). Its first run stopped before sign-up because DEV requires email confirmation (D-020), so none of these rows moved to DEV-verified.
+

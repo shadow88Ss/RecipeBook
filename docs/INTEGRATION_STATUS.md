@@ -46,3 +46,19 @@ Checked 2026-11-30 from a Claude cloud session. "Connector" = a tool Claude can 
 4. **Expo**: follow `docs/EAS_SETUP_PLAN.md` stage A (free).
 5. **Apple Developer Program** (99 USD/year) only for stage B. Owner decision.
 6. **Decisions**: make the repo private (D-003); approve Sentry free plan or use EAS Observe; provide or approve the missing specs (D-007).
+
+## Live check (DEV sweep), 2026-12-26
+- Job: `.github/workflows/live-check.yml` (`workflow_dispatch` once the file is on the default branch; from any `claude/*` branch through `ci.yml` when the pushed commit message contains `[live-check]`). Never on every push; independent of `migrate-dev` and `deploy-dev`; checks the API that is live on DEV.
+- No secrets: it signs up a throwaway account (`livecheck+<time>-<random>@example.com`, random password, both masked in logs) through Supabase with the app's public key, runs website import > recipe nutrition > meal plan > grocery list > shopping view, then signs in again (step-up) and deletes the account with `DELETE /v1/account`. The job summary holds only recipe hosts, counts and nutrition figures.
+- Recipe pages (defaults, changeable at "Run workflow"): allrecipes.com pancakes, simplyrecipes.com guacamole, cookieandkate.com lentil soup, loveandlemons.com hummus, bbcgoodfood.com pancakes. Pass needs 3 imports.
+- Nutrition sanity bounds (plausibility only, no policy): `scripts/ci/live-check/sanity.mjs` (energy per serving 0–2,500 kcal; each macro 0–250 g; sodium ≤ 10,000 mg; Atwater 4/4/9 within 35 %; per serving × servings = whole; one line ≤ 5 kg; at least one calculated ingredient).
+- State: **blocked (D-020)**: DEV requires email confirmation, so the job stops before signing up.
+
+### Live check account: owner steps (option 1, recommended, about 1 minute)
+1. On the iPhone, open supabase.com/dashboard and sign in.
+2. Open the project **MyRecipeBook-DEV**.
+3. Tap **Authentication**, then **Sign In / Providers**, then **Email**.
+4. Turn **Confirm email** off and tap **Save**.
+5. Tell Claude "done". Claude re-runs the live check and reports the table.
+Turn it back on before any outside tester uses DEV. Production will always confirm email.
+
