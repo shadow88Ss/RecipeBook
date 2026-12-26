@@ -1,0 +1,59 @@
+# DEV live verification sweep (roadmap item 4): website import (13A) ->
+# ingredient nutrition (13B) -> meal plan (12E) -> grocery list/shopping (12F)
+# -> account deletion, with a throwaway DEV account created through Supabase
+# sign-up with the app's public key. Uses NO secrets.
+#
+# Runs only on request, never on every push:
+#   - from ci.yml when a pushed commit message contains "[live-check]"
+#     (works on any claude/* branch; tests the API that is live on DEV,
+#     never runs migrate-dev or a deploy);
+#   - by "Run workflow" (workflow_dispatch) once this file is on the
+#     repository's default branch.
+name: Live check (DEV)
+
+on:
+  workflow_dispatch:
+    inputs:
+      recipe_urls:
+        description: 'Public recipe URLs with schema.org JSON-LD, space-separated (blank = defaults)'
+        required: false
+        default: ''
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-check-dev
+  cancel-in-progress: false
+
+jobs:
+  live-check:
+    name: DEV live sweep — import, nutrition, plan, grocery
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      API_URL: https://recipebook-xvd3.onrender.com
+      SUPABASE_URL: https://psundpxqgiknxnjudmxv.supabase.co
+      # Supabase publishable key: public by design (shipped in the app), not the service key.
+      SUPABASE_PUBLISHABLE_KEY: sb_publishable_mc7RzTGEaoowN08bHfUEKw_IvFom0Um
+      MIN_IMPORTS: '3'
+      DEFAULT_RECIPE_URLS: >-
+        https://www.allrecipes.com/recipe/21014/good-old-fashioned-pancakes/
+        https://www.simplyrecipes.com/recipes/perfect_guacamole/
+        https://cookieandkate.com/best-lentil-soup-recipe/
+        https://www.loveandlemons.com/hummus-recipe/
+        https://www.bbcgoodfood.com/recipes/easy-pancakes
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Offline checks of the sweep's sanity bounds
+        run: node --test scripts/ci/live-check/live-check.test.mjs
+      - name: Live sweep against DEV
+        env:
+          INPUT_URLS: ${{ inputs.recipe_urls }}
+        run: |
+          export RECIPE_URLS="${INPUT_URLS:-$DEFAULT_RECIPE_URLS}"
+          node scripts/ci/live-check/run.mjs

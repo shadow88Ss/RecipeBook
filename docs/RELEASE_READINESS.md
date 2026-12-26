@@ -11,7 +11,7 @@ Target: first internal release (iOS internal testing) of the approved release sc
 | CI pipeline green on GitHub | PASS | ad0a003: API, mobile, DEV smoke (against live 395b2ee) green |
 | DEV deploy matches latest commit | FAIL | D-001 |
 | DEV database migrations and data current | Unknown | D-002 |
-| All release features Built and DEV-verified | FAIL | Matrix rows 5, 7, 8, 18, 22 |
+| All release features Built and DEV-verified | FAIL | Matrix rows 5, 7, 8, 18, 22; live sweep for rows 4, 6, 10, 12 built 2026-12-26 but blocked (D-020) |
 | Phone verification of release features | Partial | 12D/12E only |
 | Security & privacy sign-off | FAIL | D-003 public repo; consent document text missing; D-009 rule awaiting owner (proposal 2026-12-26); P7 duration awaiting owner; D-022 consent version built, not on DEV |
 | Open critical/high defects | 3 high | D-001, D-002, D-003 |
