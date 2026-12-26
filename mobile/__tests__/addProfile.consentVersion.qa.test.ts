@@ -11,6 +11,11 @@ import { ApiError } from '../src/api/errors';
 import { addProfileFailureText, GUARDIAN_CONSENT_TEXT_VERSION, validateAddProfile } from '../src/features/profile/AddProfileScreen';
 import { t } from '../src/i18n';
 
+// The mobile CI job installs only mobile/node_modules: point the API file's zod at the app's (same major).
+jest.mock('zod', () => jest.requireActual('zod'), { virtual: true });
+const apiAccount = jest.requireActual<{ GUARDIAN_CONSENT_VERSIONS: readonly string[]; CURRENT_GUARDIAN_CONSENT_VERSION: string }>('../../api/src/domain/account/account.schemas');
+const apiProfiles = jest.requireActual<{ profileCreateSchema: { safeParse: (v: unknown) => { success: boolean } } }>('../../api/src/domain/profiles/profile.schemas');
+
 const CONSENT_KEYS = ['addProfile.consent.heading', 'addProfile.consent.body', 'addProfile.consent.checkbox'] as const;
 const consentText = () => CONSENT_KEYS.map((k) => t(k)).join('\n');
 const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
@@ -40,5 +45,12 @@ describe('D-022: guardian consent text version', () => {
 
   it.each(['guardian_consent_version_required', 'invalid_guardian_consent_version'])('%s shows the "update the app" message', (reason) => {
     expect(addProfileFailureText(new ApiError('validation', { reason }))).toBe(t('addProfile.error.consentVersion'));
+  });
+
+  it('PR #14 allow-list: the API accepts the app version and it is the API CURRENT version (the app shows the current text)', () => {
+    expect(apiAccount.GUARDIAN_CONSENT_VERSIONS).toContain(GUARDIAN_CONSENT_TEXT_VERSION);
+    expect(apiAccount.CURRENT_GUARDIAN_CONSENT_VERSION).toBe(GUARDIAN_CONSENT_TEXT_VERSION);
+    const kid = validateAddProfile({ kind: 'child', name: 'Kid', dateOfBirth: '2018-03-04', consent: true }, '2026-12-26');
+    expect(kid.ok && apiProfiles.profileCreateSchema.safeParse(kid.body).success).toBe(true);
   });
 });
