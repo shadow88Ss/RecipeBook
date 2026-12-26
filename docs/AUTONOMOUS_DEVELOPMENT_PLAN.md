@@ -26,7 +26,7 @@ Work state lives in the repo (these docs + git history) and in GitHub issues. An
 3. **Privacy completion** — gap report done (`docs/PRIVACY_GAP_REPORT.md`, P1–P8); building it waits for owner approval (schema/authorization change).
 2a. **D-005** — fixed offline (b0cc420); goes live with the next DEV deploy.
 4. **AI-assisted import (Option B, incremental)** — pasted text first, then schema-less web pages, captions, screenshots. Server-side Claude only.
-5. **Live verification sweep** — 12F grocery walkthrough, barcode live providers, progress screens.
+5. **Live verification sweep** — job built 2026-12-26 (`live-check.yml`, import > nutrition > plan > grocery on DEV); blocked by D-020 (DEV email confirmation) until the owner flips one DEV setting. Still to add: barcode live providers (needs FatSecret keys), progress screens.
 6. **EAS + Maestro** — once EAS is linked: preview build, Maestro smoke on an EAS simulator, TestFlight internal (owner approval for the first submission).
 7. **Release quality gate** — needs specs 34–36 or owner-approved acceptance criteria.
 Future (not release): wearables, fitness/energy, AI coach, family/child features, UAE grocery retailer APIs.

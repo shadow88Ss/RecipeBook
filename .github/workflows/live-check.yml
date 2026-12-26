@@ -1,0 +1,84 @@
+# DEV live verification sweep (roadmap item 4): website import (13A) ->
+# ingredient nutrition (13B) -> meal plan (12E) -> grocery list/shopping (12F)
+# on ONE dedicated, already email-confirmed DEV test account.
+#
+# Credentials: only the environment secrets LIVE_CHECK_EMAIL and
+# LIVE_CHECK_PASSWORD of the GitHub Environment `live-check` (set by the
+# owner). If either is missing the job prints a notice and ends neutral
+# (success) without any request. CI never signs up accounts and never
+# deletes the test account; it archives what it created (and leftovers of
+# earlier runs, found by the "[live-check]" marker) and reports objects the
+# API has no removal route for. DEV email confirmation stays ON (security
+# audit 2026-12-26: the repo is public).
+#
+# Runs only on request, never on pull_request and never on every push:
+#   - a push to a claude/* branch whose head commit message contains
+#     "[live-check]" (the job is skipped for every other push);
+#   - "Run workflow" (workflow_dispatch) once this file is on the default
+#     branch.
+# Why its own workflow and not a job called from ci.yml: ci.yml has a
+# workflow-level `cancel-in-progress: true` group, which cancels a called
+# workflow together with the caller on the next push to the branch, whatever
+# the called job's own concurrency says; a mid-run cancel leaves objects
+# behind. Dispatch-only was not chosen because workflow_dispatch works only
+# once the file is on the default branch, which agents may not push to.
+# Here the job has its own concurrency group with cancel-in-progress: false
+# at job level (a skipped run never enters the group, so ordinary pushes
+# cannot cancel or displace a queued live check).
+name: Live check (DEV)
+
+on:
+  push:
+    branches: ['claude/project-thread-qnj5ra']
+  workflow_dispatch:
+    inputs:
+      recipe_urls:
+        description: 'Public recipe URLs with schema.org JSON-LD, space-separated (blank = defaults)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  live-check:
+    name: DEV live sweep — import, nutrition, plan, grocery
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[live-check]')
+    runs-on: ubuntu-latest
+    # The script ends by itself after at most 11 min (2 min of it reserved
+    # for clean-up); 15 leaves room for checkout, setup and offline tests.
+    timeout-minutes: 15
+    environment: live-check
+    concurrency:
+      group: live-check-dev
+      cancel-in-progress: false
+    env:
+      API_URL: https://recipebook-xvd3.onrender.com
+      SUPABASE_URL: https://psundpxqgiknxnjudmxv.supabase.co
+      # Supabase publishable key: public by design (shipped in the app), not the service key.
+      SUPABASE_PUBLISHABLE_KEY: sb_publishable_mc7RzTGEaoowN08bHfUEKw_IvFom0Um
+      MIN_IMPORTS: '3'
+      DEFAULT_RECIPE_URLS: >-
+        https://www.allrecipes.com/recipe/21014/good-old-fashioned-pancakes/
+        https://www.simplyrecipes.com/recipes/perfect_guacamole/
+        https://cookieandkate.com/best-lentil-soup-recipe/
+        https://www.loveandlemons.com/hummus-recipe/
+        https://www.bbcgoodfood.com/recipes/easy-pancakes
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Offline checks (sanity bounds, clean-up, summary escaping)
+        run: node --test scripts/ci/live-check/live-check.test.mjs
+      - name: Live sweep against DEV
+        env:
+          INPUT_URLS: ${{ inputs.recipe_urls }}
+          # Environment secrets (masked by GitHub); empty when not set.
+          LIVE_CHECK_EMAIL: ${{ secrets.LIVE_CHECK_EMAIL }}
+          LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
+        run: |
+          export RECIPE_URLS="${INPUT_URLS:-$DEFAULT_RECIPE_URLS}"
+          exec node scripts/ci/live-check/run.mjs

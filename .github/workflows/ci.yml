@@ -58,6 +58,8 @@ jobs:
       - name: Unit + integration tests (includes full migration chain)
         run: npx vitest run --reporter=default --reporter=github-actions --reporter=junit --outputFile.junit=test-results.xml
       - run: npm run build
+      - name: Live-check sweep helpers (offline, node --test)
+        run: node --test ../scripts/ci/live-check/live-check.test.mjs
       - name: Docker image builds
         run: docker build -t recipebook-api:ci .
       - if: always()
@@ -165,6 +167,11 @@ jobs:
         run: echo "::warning::RENDER_DEPLOY_HOOK_URL secret is not set; skipping the DEV deploy. Smoke tests still run against the current DEV API."
       - name: DEV smoke tests
         run: scripts/ci/smoke-dev.sh "$DEV_API_URL"
+
+  # The DEV live check is its own workflow (.github/workflows/live-check.yml,
+  # on a "[live-check]" commit or workflow_dispatch), not a job here: this
+  # workflow's cancel-in-progress group would cancel it mid-run on the next
+  # push and leave test objects behind.
 
   eas-preview:
     name: EAS iOS preview build (on request)

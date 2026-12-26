@@ -24,6 +24,7 @@ Checked 2026-11-30 from a Claude cloud session. "Connector" = a tool Claude can 
 |---|---|---|---|
 | `RENDER_DEPLOY_HOOK_URL` | GitHub → Settings → Secrets and variables → Actions | owner | DEV deploy from CI (service-scoped) |
 | `EXPO_TOKEN` | same | owner (robot user, set 2026-12-06) | EAS Update publish (`eas-update` job) and builds from CI |
+| `LIVE_CHECK_EMAIL`, `LIVE_CHECK_PASSWORD` | GitHub → Settings → Environments → `live-check` (environment secrets) | owner (pending, D-020) | `live-check` job signs in to the dedicated, email-confirmed DEV test account. Never a production credential; never used to sign up or delete accounts. |
 | `DEV_DB_PASSWORD` | GitHub → Settings → Environments → `dev-database` (environment secret, required reviewer: owner) | owner | `migrate-dev` job applies approved migrations to the DEV database only (`scripts/ci/apply-dev-migrations.sh`). The DEV API never uses the DB password, so resetting it does not affect DEV. Never a production credential. |
 | API server env (Supabase URL/keys, provider keys) | Render service → Environment | owner (already set) | DEV API |
 | `EXPO_PUBLIC_*` (public) | EAS → project → Environment variables, "preview" | owner or Claude via EAS | mobile builds |
@@ -46,3 +47,36 @@ Checked 2026-11-30 from a Claude cloud session. "Connector" = a tool Claude can 
 4. **Expo**: follow `docs/EAS_SETUP_PLAN.md` stage A (free).
 5. **Apple Developer Program** (99 USD/year) only for stage B. Owner decision.
 6. **Decisions**: make the repo private (D-003); approve Sentry free plan or use EAS Observe; provide or approve the missing specs (D-007).
+7. **Live check account** (D-020): a dedicated DEV test account plus two environment secrets; steps in "Live check account" below.
+
+## Live check (DEV sweep), 2026-12-26
+- Job: `.github/workflows/live-check.yml`, its own workflow. Runs on a push to a `claude/*` branch whose head commit message contains `[live-check]`, or by "Run workflow" (workflow_dispatch, once the file is on the default branch). Never on pull_request; skipped on every other push. Independent of `migrate-dev` and `deploy-dev`; checks the API that is live on DEV. Job-level concurrency group `live-check-dev` with `cancel-in-progress: false`, so a later push cannot cancel it mid-run (it is no longer called from `ci.yml`, whose own group cancels in progress). `permissions: contents: read`, `environment: live-check`, timeout 15 min.
+- Account: ONE dedicated, already email-confirmed DEV test account, owned by the owner. CI signs in with the `live-check` environment secrets and never signs up or deletes accounts. DEV email confirmation stays ON (security audit 2026-12-26: public repo, no throwaway sign-ups). Missing secret: the job prints a notice and ends neutral without any request.
+- Flow: sign in > archive leftovers of earlier runs (meal plans with the `[live-check]` marker) > website import > recipe nutrition > meal plan > grocery list > shopping view > archive this run's meal plan > sign out. Clean-up also runs on failure, cancel (SIGINT/SIGTERM) and the script's own 11-minute deadline (2 minutes reserved for clean-up).
+- Left on the test account (the API has no delete or archive route for them; reported in the job summary, no route added): about 5 recipe imports and 1 grocery list per run. Recipes do not pile up: the API keeps one recipe per link per profile, so later runs reuse the recipes the first run saved (titles start with `[live-check]`); the summary then says the save path was not exercised.
+- Recipe pages (defaults, changeable at "Run workflow"): allrecipes.com pancakes, simplyrecipes.com guacamole, cookieandkate.com lentil soup, loveandlemons.com hummus, bbcgoodfood.com pancakes. Pass needs 3 imports.
+- Nutrition sanity bounds (plausibility only, no policy): `scripts/ci/live-check/sanity.mjs` (energy per serving 0–2,500 kcal; each macro 0–250 g; sodium ≤ 10,000 mg; Atwater 4/4/9 within 35 %; per serving × servings = whole; one line ≤ 5 kg; at least one calculated ingredient).
+- Job summary: hosts, counts, nutrition figures and clean-up counts only; every value Markdown-escaped and length-capped. No email, password, token or profile name is printed.
+- State: **waiting for owner (D-020)**: needs the test account and the two environment secrets below. Without them the job ends neutral (seen on GitHub Actions 2026-12-26, run 51932736698: notice, no requests).
+
+### Live check account: owner steps (about 5 minutes, iPhone)
+Use an email address you control. A plus-address works, for example `yourname+livecheck@gmail.com` (mail still arrives in your normal inbox). Pick a new password used nowhere else.
+1. On the iPhone, open the MyRecipeBook DEV app in Expo Go.
+2. Tap **Sign up**.
+3. Enter the plus-address and the new password, then tap **Sign up**.
+4. Open your email app and tap the confirmation link from MyRecipeBook.
+5. Back in Expo Go, sign in with the same email and password.
+6. If the app asks you to set up a profile, finish it with a test name (no real health details).
+7. Open github.com in Safari and sign in.
+8. Open the repository **shadow88Ss/RecipeBook**.
+9. Tap **Settings** (if hidden, use the browser's "Request Desktop Website").
+10. Tap **Environments**.
+11. Tap **New environment** (if `live-check` is already listed, tap it and go to step 13).
+12. Type the name `live-check` and tap **Configure environment**.
+12a. Under **Deployment branches and tags**, choose **Selected branches and tags**, tap **Add deployment branch or tag rule**, type `claude/project-thread-qnj5ra` and tap **Add rule**. (Only the DEV branch can then use the test login.)
+13. Under **Environment secrets**, tap **Add environment secret**.
+14. Name: `LIVE_CHECK_EMAIL`. Value: the plus-address from step 3. Tap **Add secret**.
+15. Tap **Add environment secret** again.
+16. Name: `LIVE_CHECK_PASSWORD`. Value: the password from step 3. Tap **Add secret**.
+17. Tell Claude "live-check secrets added". Claude runs the live check and reports the table.
+Never paste the password into a chat. The account only ever holds test data; CI archives its own meal plans and never deletes the account.
