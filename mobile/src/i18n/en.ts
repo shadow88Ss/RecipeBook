@@ -295,6 +295,7 @@ export const en = {
   'addProfile.invalid.adultAge': 'An adult profile is for someone 18 or older. For someone under 18, choose Child.',
   'addProfile.invalid.consent': 'Tick the box to confirm you are the child\'s parent or legal guardian and give your consent.',
   'addProfile.error.kind': 'Choose Adult or Child, then try again.',
+  'addProfile.error.consentVersion': 'The app could not record which consent text you accepted. Update the app, then try again.',
   'addProfile.error.consentNotApplicable': 'Consent is only asked for a child profile. Check the choice of Adult or Child, then try again.',
   'addProfile.error.validation': 'Something you entered was not accepted. Check the name and date of birth, then try again.',
   'addProfile.error.limit': 'Your account already has the most profiles allowed. Delete a profile you no longer need before adding another.',

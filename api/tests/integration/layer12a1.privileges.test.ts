@@ -94,6 +94,8 @@ const AUTHENTICATED_EXECUTABLE = [
   'correct_meal_item(uuid,uuid,uuid,jsonb,text)',
   // Add a profile (20261207120000): adult or child Profile owned by the caller's account.
   'create_my_profile(text,boolean,date,boolean)',
+  // D-022 (20261226120000): same, recording the guardian consent text version.
+  'create_my_profile(text,boolean,date,boolean,text)',
   'create_recipe_version(uuid,uuid,uuid,jsonb)',
   'current_account_id()',
   // Privacy layer (20261130120000): hard delete and export of the caller's own account.

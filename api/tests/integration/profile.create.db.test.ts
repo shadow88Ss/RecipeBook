@@ -11,7 +11,7 @@ let pool: Pool;
 
 const now = () => Math.floor(Date.now() / 1000);
 type DbError = { code?: string; message?: string };
-type Args = { name: string | null; child: boolean | null; dob: string | null; consent: boolean | null };
+type Args = { name: string | null; child: boolean | null; dob: string | null; consent: boolean | null; version?: string | null };
 
 // Accounts with no seeded profile of their own (seed: only A, B and the child's creator own profiles).
 const CAP_ACCOUNT = SEED.accountUnrelated;
@@ -32,8 +32,11 @@ async function openSession(account: string | null, signedInSecondsAgo: number | 
   return client;
 }
 
-const CALL = 'select create_my_profile($1, $2, $3::date, $4) as id';
-const params = (a: Args) => [a.name, a.child, a.dob, a.consent];
+// D-022 (20261226120000): the 5-argument function; a child's consent text
+// version defaults to CONSENT_V unless the case sets `version`.
+const CONSENT_V = '2026-12-26';
+const CALL = 'select create_my_profile($1, $2, $3::date, $4, $5) as id';
+const params = (a: Args) => [a.name, a.child, a.dob, a.consent, a.version === undefined ? (a.child ? CONSENT_V : null) : a.version];
 
 /** Calls create_my_profile and COMMITS on success; returns the new id or the error. */
 async function create(account: string | null, a: Args, signedInSecondsAgo: number | null = 10, role = 'authenticated'): Promise<{ id?: string; err?: DbError }> {
@@ -273,6 +276,66 @@ describe('input validation (22023)', () => {
     expect((await create(SEED.accountA, { name: 'x'.repeat(200), child: false, dob: null, consent: null })).err).toBeUndefined();
     const after = await rowCounts();
     expect(after.profile).toBe(before.profile! + 1); // only the 200-character name
+  });
+});
+
+describe('D-022: the guardian consent text version (20261226120000)', () => {
+  const grantOf = async (child: string) =>
+    (await pool.query<{ v: string | null }>('select consent_text_version as v from guardian_authorization where child_profile_id = $1', [child])).rows;
+
+  it('a child stores the version the guardian accepted on the bootstrap grant', async () => {
+    const res = await create(SEED.accountB, { name: 'Versioned', child: true, dob: '2020-02-02', consent: true, version: '2026-12-01' });
+    expect(res.err).toBeUndefined();
+    expect(await grantOf(res.id!)).toEqual([{ v: '2026-12-01' }]);
+  });
+
+  it('a child without a version, or with a malformed one, is refused (22023) and nothing is written', async () => {
+    const before = await rowCounts();
+    expect((await create(SEED.accountB, { name: 'No version', child: true, dob: '2020-02-02', consent: true, version: null })).err).toMatchObject({ code: '22023', message: 'guardian_consent_version_required' });
+    for (const bad of ['v1', '2026-12-1', '2026-12-01; drop', '']) {
+      expect((await create(SEED.accountB, { name: 'Bad version', child: true, dob: '2020-02-02', consent: true, version: bad })).err, bad).toMatchObject({ code: '22023', message: 'invalid_guardian_consent_version' });
+    }
+    expect(await rowCounts()).toEqual(before);
+  });
+
+  it('an adult with a version is refused (guardian_consent_not_applicable)', async () => {
+    expect((await create(SEED.accountB, { name: 'Adult v', child: false, dob: null, consent: null, version: '2026-12-01' })).err).toMatchObject({ code: '22023', message: 'guardian_consent_not_applicable' });
+  });
+
+  it('the old 4-argument function still creates adults but refuses a child (no consent without its text version)', async () => {
+    const call4 = async (a: Args) => {
+      const client = await openSession(SEED.accountB, 10);
+      try {
+        const { rows } = await client.query<{ id: string }>('select create_my_profile($1, $2, $3::date, $4) as id', [a.name, a.child, a.dob, a.consent]);
+        await client.query('commit');
+        return { id: rows[0]!.id, err: undefined };
+      } catch (err) {
+        await client.query('rollback');
+        return { id: undefined, err: err as DbError };
+      } finally {
+        client.release();
+      }
+    };
+    expect((await call4({ name: 'Adult via 4', child: false, dob: null, consent: null })).err).toBeUndefined();
+    expect((await call4({ name: 'Child via 4', child: true, dob: '2020-02-02', consent: true })).err).toMatchObject({ code: '22023', message: 'guardian_consent_version_required' });
+    const { rows } = await pool.query<{ secdef: boolean; config: string[] }>(
+      "select prosecdef as secdef, proconfig as config from pg_proc where oid = 'public.create_my_profile(text,boolean,date,boolean,text)'::regprocedure",
+    );
+    expect(rows[0]).toEqual({ secdef: true, config: ['search_path=public, pg_temp'] });
+  });
+
+  it('the version is immutable after insert, even for the table owner', async () => {
+    const res = await create(SEED.accountB, { name: 'Frozen', child: true, dob: '2021-01-01', consent: true, version: '2026-12-01' });
+    await expect(pool.query("update guardian_authorization set consent_text_version = '2027-01-01' where child_profile_id = $1", [res.id])).rejects.toThrow(/only revoked_at\/revoked_by_account_id may be updated/);
+    expect(await grantOf(res.id!)).toEqual([{ v: '2026-12-01' }]);
+  });
+
+  it('rows from before versioning keep NULL (history not rewritten); the CHECK allows NULL only or YYYY-MM-DD', async () => {
+    const { rows } = await pool.query<{ n: number }>('select count(*)::int as n from guardian_authorization where child_profile_id = $1 and consent_text_version is null', [SEED.profileChild]);
+    expect(rows[0]!.n).toBeGreaterThan(0);
+    await expect(
+      pool.query("insert into guardian_authorization (guardian_account_id, child_profile_id, authorization_scope, granted_by_account_id, consented_at, consent_text_version) values ($1, $2, 'view_only', $1, now(), 'latest')", [SEED.accountUnrelated, SEED.profileChild]),
+    ).rejects.toMatchObject({ code: '23514' });
   });
 });
 

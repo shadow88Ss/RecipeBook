@@ -132,6 +132,7 @@ Index: `(account_id, revoked_at)`.
 | authorization_scope | enum(`full_management`,`pediatric_weight_management`,`view_only`) | not null | — | — | guardian_entered | fixed Phase 1 set (§29_Data_Model.md §11) | yes (grant-time; changing scope creates a new grant, not an in-place edit) | do not repurpose these three values |
 | granted_by_account_id | uuid | not null | — | FK → Account | system_computed | — | no | distinct from `guardian_account_id` for future co-guardian/admin grants |
 | consented_at | timestamp | not null | — | — | guardian_entered | — | no | — |
+| consent_text_version | text | nullable | null | — | system_computed (the version of the consent text the app showed) | `YYYY-MM-DD` (CHECK) | no (immutable after insert) | D-022, migration 20261226120000: makes the guardian's consent demonstrable (UAE PDPL). Required for every child created through `create_my_profile()` from 2026-12-26; NULL on grants recorded before versioning (never back-filled). |
 | revoked_at | timestamp | nullable | null | — | user_entered / system_computed | — | yes (revoke action) | null = active |
 | revoked_by_account_id | uuid | nullable | null | — | system_computed | required if `revoked_at` set | no | — |
 | created_at | timestamp | not null | now() | — | system_computed | — | no | — |

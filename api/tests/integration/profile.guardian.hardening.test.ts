@@ -319,6 +319,8 @@ describe('F4: pinned search_path', () => {
         where n.nspname = 'public' and p.proname in ('create_my_profile', 'guardian_authorization_revoke_once', 'enforce_profile_date_of_birth') order by 1`,
     );
     expect(rows).toEqual([
+      // Both signatures: the 4-argument one and D-022's 5-argument one (20261226120000).
+      { fn: 'create_my_profile', config: ['search_path=public, pg_temp'] },
       { fn: 'create_my_profile', config: ['search_path=public, pg_temp'] },
       { fn: 'enforce_profile_date_of_birth', config: ['search_path=public, pg_temp'] },
       { fn: 'guardian_authorization_revoke_once', config: ['search_path=public, pg_temp'] },

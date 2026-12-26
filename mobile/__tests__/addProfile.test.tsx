@@ -72,7 +72,7 @@ describe('validateAddProfile', () => {
   it('accepts a child with a date of birth and consent', () => {
     expect(validateAddProfile({ kind: 'child', name: 'Kid', dateOfBirth: '2018-03-04', consent: true }, today)).toEqual({
       ok: true,
-      body: { kind: 'child', display_name: 'Kid', date_of_birth: '2018-03-04', guardian_consent: true },
+      body: { kind: 'child', display_name: 'Kid', date_of_birth: '2018-03-04', guardian_consent: true, guardian_consent_version: '2026-12-07' },
     });
   });
   it('rejects an empty or over-long name (1 to 200 characters after trimming)', () => {
@@ -170,7 +170,7 @@ describe('Add a profile: success', () => {
 
     const [post] = posts(server.calls);
     expect(posts(server.calls)).toHaveLength(1);
-    expect(post!.body).toEqual({ kind: 'child', display_name: 'Kid', date_of_birth: '2018-03-04', guardian_consent: true });
+    expect(post!.body).toEqual({ kind: 'child', display_name: 'Kid', date_of_birth: '2018-03-04', guardian_consent: true, guardian_consent_version: '2026-12-07' });
     expect(post!.headers['idempotency-key']).toMatch(/^profile-[a-z0-9-]{8,}$/);
 
     // The list was re-read after the create, and the selection did not jump

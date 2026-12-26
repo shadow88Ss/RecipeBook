@@ -86,6 +86,9 @@ export const profileDeleteSchema = z.object({ confirm: z.literal('DELETE') }).st
  * per-Account cap are decided by create_my_profile() in the database
  * (20261207120000_create_my_profile.sql); this schema checks only the shape
  * and the rules that need no stored data. */
+/** Same format as account_consent.version and the database CHECK. */
+export const CONSENT_VERSION_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+
 export const PROFILE_KINDS = ['adult', 'child'] as const;
 export type ProfileKind = (typeof PROFILE_KINDS)[number];
 
@@ -95,6 +98,8 @@ export const profileCreateSchema = z
     display_name: z.string().trim().min(1).max(200),
     date_of_birth: isoDateSchema.nullable().optional(),
     guardian_consent: z.literal(true).optional(),
+    /** D-022 — version (YYYY-MM-DD) of the consent text the guardian was shown and accepted. */
+    guardian_consent_version: z.string().optional(),
   })
   .strict()
   .superRefine((body, ctx) => {
@@ -104,8 +109,12 @@ export const profileCreateSchema = z
       }
       if (body.guardian_consent !== true) {
         ctx.addIssue({ code: 'custom', path: ['guardian_consent'], message: "A parent or guardian's consent is required to add a child profile.", params: { reason: 'guardian_consent_required' } });
+      } else if (body.guardian_consent_version === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['guardian_consent_version'], message: 'Say which consent text version the parent or guardian accepted.', params: { reason: 'guardian_consent_version_required' } });
+      } else if (!CONSENT_VERSION_RE.test(body.guardian_consent_version)) {
+        ctx.addIssue({ code: 'custom', path: ['guardian_consent_version'], message: 'guardian_consent_version must be YYYY-MM-DD.', params: { reason: 'invalid_guardian_consent_version' } });
       }
-    } else if (body.guardian_consent !== undefined) {
+    } else if (body.guardian_consent !== undefined || body.guardian_consent_version !== undefined) {
       ctx.addIssue({ code: 'custom', path: ['guardian_consent'], message: 'guardian_consent applies to child profiles only.', params: { reason: 'guardian_consent_not_applicable' } });
     }
   });

@@ -32,3 +32,6 @@ Scope: **Release** = approved for the first release (00_Master Phases 0–5 plus
 | 22 | Release quality gate (clinical safety, acceptance criteria) | Release | — | — | Missing | Specs 34–36 not in repo |
 
 Specs referenced by 00_Master §26 that are **not in the repository**: 01–28, 31, 32, 34–36. Only 00, 29, 30, 33, 37, 40 and `fragments/` exist. Requirements for rows marked "needs spec" come from the owner's layer prompts instead (D-007).
+
+**2026-12-26 privacy follow-ups (branch `claude/privacy-followups`, Built (offline)):** child consent now records the consent text version (D-022, migration 20261226120000 awaiting db-review); PATCH keeps an unchanged birth date (D-021); log retention documented (P8, `PRIVACY_GAP_REPORT.md`). Owner decisions drafted: P7 retention, D-009 rule, consent document text.
+
