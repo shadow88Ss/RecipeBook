@@ -168,12 +168,10 @@ jobs:
       - name: DEV smoke tests
         run: scripts/ci/smoke-dev.sh "$DEV_API_URL"
 
-  live-check:
-    name: DEV live check (on request)
-    # Only when the pushed commit message contains [live-check]. Tests the API
-    # already live on DEV; independent of migrate-dev and deploy-dev. No secrets.
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[live-check]')
-    uses: ./.github/workflows/live-check.yml
+  # The DEV live check is its own workflow (.github/workflows/live-check.yml,
+  # on a "[live-check]" commit or workflow_dispatch), not a job here: this
+  # workflow's cancel-in-progress group would cancel it mid-run on the next
+  # push and leave test objects behind.
 
   eas-preview:
     name: EAS iOS preview build (on request)
