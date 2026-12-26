@@ -58,6 +58,8 @@ jobs:
       - name: Unit + integration tests (includes full migration chain)
         run: npx vitest run --reporter=default --reporter=github-actions --reporter=junit --outputFile.junit=test-results.xml
       - run: npm run build
+      - name: Live-check sweep helpers (offline, node --test)
+        run: node --test ../scripts/ci/live-check/live-check.test.mjs
       - name: Docker image builds
         run: docker build -t recipebook-api:ci .
       - if: always()
@@ -165,6 +167,13 @@ jobs:
         run: echo "::warning::RENDER_DEPLOY_HOOK_URL secret is not set; skipping the DEV deploy. Smoke tests still run against the current DEV API."
       - name: DEV smoke tests
         run: scripts/ci/smoke-dev.sh "$DEV_API_URL"
+
+  live-check:
+    name: DEV live check (on request)
+    # Only when the pushed commit message contains [live-check]. Tests the API
+    # already live on DEV; independent of migrate-dev and deploy-dev. No secrets.
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[live-check]')
+    uses: ./.github/workflows/live-check.yml
 
   eas-preview:
     name: EAS iOS preview build (on request)
