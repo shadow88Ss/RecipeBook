@@ -66,14 +66,18 @@ describe('C/D: Profile PATCH', () => {
     expect(res.body.display_name).toBe('Updated Name');
   });
 
-  it('D: account_id and is_child cannot be changed through PATCH, even when supplied', async () => {
+  it('D: account_id and is_child cannot be changed through PATCH, even when supplied (PR #14 L5: refused with 400, not stripped)', async () => {
     const res = await request(app)
       .patch(`/v1/profiles/${SEED.profileA}`)
       .set('Authorization', asAccount(SEED.accountA))
       .send({ display_name: 'Still A', account_id: SEED.accountB, is_child: true });
-    expect(res.status).toBe(200);
-    expect(res.body.account_id).toBe(SEED.accountA);
-    expect(res.body.is_child).toBe(false);
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    const after = await request(app).get(`/v1/profiles/${SEED.profileA}`).set('Authorization', asAccount(SEED.accountA));
+    expect(after.status).toBe(200);
+    expect(after.body.account_id).toBe(SEED.accountA);
+    expect(after.body.is_child).toBe(false);
+    expect(after.body.display_name).not.toBe('Still A');
   });
 
   it('view_only/pediatric cannot PATCH a Profile they can read', async () => {

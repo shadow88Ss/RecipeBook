@@ -7,6 +7,7 @@ import { AppError, ErrorCode } from '../../lib/errors';
 import { buildPage, decodeCursor, encodeCursor, type Page, type PaginationQuery } from '../../lib/pagination';
 import type { ScopedDbFactory } from '../../lib/scopedDb';
 import type { AuthContext } from '../../types/express';
+import { CURRENT_GUARDIAN_CONSENT_VERSION } from '../account/account.schemas';
 import { toProfileDto } from './profile.dto';
 import type { ProfileRepository, ProfileRow } from './profile.repository';
 import type { AnyProfileDto, ProfileCreate, ProfilePatch } from './profile.schemas';
@@ -40,6 +41,8 @@ const CREATE_VALIDATION_REASONS: Record<string, string> = {
   date_of_birth_required: 'A child profile needs a date of birth.',
   guardian_consent_required: "A parent or guardian's consent is required to add a child profile.",
   guardian_consent_not_applicable: 'Guardian consent applies to child profiles only.',
+  guardian_consent_version_required: 'Say which consent text version the parent or guardian accepted.',
+  invalid_guardian_consent_version: 'guardian_consent_version must be YYYY-MM-DD.',
 };
 
 /** P0422 reasons create_my_profile() raises (well-formed but refused; 422). */
@@ -64,7 +67,9 @@ export function mapProfileCreateDbError(err: unknown): unknown {
   }
   if (code === '22023') {
     const message = CREATE_VALIDATION_REASONS[reason];
-    return message ? AppError.validation(message, { reason }) : AppError.validation('Invalid profile details.');
+    if (!message) return AppError.validation('Invalid profile details.');
+    // Same details as the request schema gives for this reason (PR #14 M1).
+    return AppError.validation(message, reason === 'invalid_guardian_consent_version' ? { reason, current_version: CURRENT_GUARDIAN_CONSENT_VERSION } : { reason });
   }
   if (code === 'P0422') {
     const message = CREATE_UNPROCESSABLE_REASONS[reason];
@@ -128,6 +133,12 @@ export function adultCutoff(today: string): string {
   const year = y - 18;
   const lastDay = new Date(Date.UTC(year, m, 0)).getUTCDate();
   return `${String(year).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(Math.min(d, lastDay)).padStart(2, '0')}`;
+}
+
+/** A stored `date` as YYYY-MM-DD (PostgREST returns it so; a driver may
+ * return a timestamp string), for comparing with a PATCH value. */
+export function sameDate(stored: string | null): string | null {
+  return stored === null ? null : String(stored).slice(0, 10);
 }
 
 /** D-013 — the date-of-birth rules create_my_profile() applies, for PATCH:
@@ -230,11 +241,29 @@ export class ProfileService {
       // D-013: the same date-of-birth rules as create_my_profile() (future
       // dates are already refused by the schema). is_child is immutable, so
       // reading it before the write cannot race with a change to it.
-      const [current] = await db.select<{ is_child: boolean }>('profile', { columns: 'is_child', eq: { id: profileId }, limit: 1 });
+      const [current] = await db.select<{ is_child: boolean; date_of_birth: string | null }>('profile', {
+        columns: 'is_child, date_of_birth',
+        eq: { id: profileId },
+        limit: 1,
+      });
       if (!current) throw AppError.notFound('Profile not found.');
-      const violation = dateOfBirthViolation(current.is_child, patch.date_of_birth, this.today());
-      if (violation) throw violation;
-      values.date_of_birth = patch.date_of_birth;
+      // db-review 20261207130000 finding 2: an UNCHANGED birth date is not
+      // re-checked (same as the database trigger, which fires only when the
+      // value changes). A child Profile whose holder has turned 18 stays a
+      // child Profile (is_child is immutable) and must stay editable when
+      // the app repeats the stored date next to a new name.
+      if (patch.date_of_birth !== sameDate(current.date_of_birth)) {
+        const violation = dateOfBirthViolation(current.is_child, patch.date_of_birth, this.today());
+        if (violation) throw violation;
+        values.date_of_birth = patch.date_of_birth;
+      }
+    }
+
+    if (Object.keys(values).length === 0) {
+      // Only an unchanged birth date was sent: nothing to write.
+      const row = await this.repository.getProfileById(auth, profileId);
+      if (!row) throw AppError.notFound('Profile not found.');
+      return toProfileDto(row);
     }
 
     let updated: ProfileRow | null;
@@ -271,6 +300,8 @@ export class ProfileService {
         p_is_child: isChild,
         p_date_of_birth: input.date_of_birth ?? null,
         p_guardian_consent: isChild ? (input.guardian_consent ?? null) : null,
+        // D-022: the consent text version is stored on the guardian grant.
+        p_guardian_consent_version: isChild ? (input.guardian_consent_version ?? null) : null,
       });
     } catch (err) {
       throw mapProfileCreateDbError(err);

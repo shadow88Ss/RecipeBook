@@ -87,10 +87,16 @@ export function validateAddProfile(form: AddProfileForm, today: string): { ok: t
 
   const body: ProfileCreate =
     form.kind === 'child'
-      ? { kind: 'child', display_name: name, date_of_birth: dob, guardian_consent: true }
+      ? { kind: 'child', display_name: name, date_of_birth: dob, guardian_consent: true, guardian_consent_version: GUARDIAN_CONSENT_TEXT_VERSION }
       : { kind: 'adult', display_name: name, ...(dob ? { date_of_birth: dob } : {}) };
   return { ok: true, body };
 }
+
+/** D-022 — version of the parent/guardian consent text this app shows
+ * (en.ts `addProfile.consent.heading`, `.body`, `.checkbox`). The server
+ * stores it with the guardian grant, so the consent is demonstrable (UAE
+ * PDPL). Change it to the date of the change whenever that text changes. */
+export const GUARDIAN_CONSENT_TEXT_VERSION = '2026-12-07';
 
 class ReauthFailed extends Error {
   constructor(readonly messageKey: MessageKey) {
@@ -109,6 +115,8 @@ const REASON_MESSAGES: Record<string, MessageKey> = {
   date_of_birth_required: 'addProfile.invalid.dobRequired',
   guardian_consent_required: 'addProfile.invalid.consent',
   guardian_consent_not_applicable: 'addProfile.error.consentNotApplicable',
+  guardian_consent_version_required: 'addProfile.error.consentVersion',
+  invalid_guardian_consent_version: 'addProfile.error.consentVersion',
   invalid_profile_kind: 'addProfile.error.kind',
   child_age_out_of_range: 'addProfile.invalid.childAge',
   adult_age_out_of_range: 'addProfile.invalid.adultAge',

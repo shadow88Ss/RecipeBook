@@ -60,7 +60,7 @@ afterAll(async () => {
 describe('QA: 18-year boundary over HTTP (child = under 18 on the UTC creation date)', () => {
   it('child born 18 years ago tomorrow (17y 364d) and born today: 201', async () => {
     for (const dob of [eighteenYearsAgoPlusOne, today]) {
-      const res = await post(SEED.accountA, { kind: 'child', display_name: `QA child ${dob}`, date_of_birth: dob, guardian_consent: true }, { age: 10 });
+      const res = await post(SEED.accountA, { kind: 'child', display_name: `QA child ${dob}`, date_of_birth: dob, guardian_consent: true, guardian_consent_version: '2026-12-07' }, { age: 10 });
       expect(res.status, `${dob} ${JSON.stringify(res.body)}`).toBe(201);
       expect(res.body.is_child).toBe(true);
     }
@@ -73,7 +73,7 @@ describe('QA: 18-year boundary over HTTP (child = under 18 on the UTC creation d
   });
 
   it('child exactly 18 today: 422 child_age_out_of_range (checked before re-auth: stale session gets the age answer, not 403)', async () => {
-    const res = await post(SEED.accountA, { kind: 'child', display_name: 'QA 18', date_of_birth: eighteenYearsAgo, guardian_consent: true });
+    const res = await post(SEED.accountA, { kind: 'child', display_name: 'QA 18', date_of_birth: eighteenYearsAgo, guardian_consent: true, guardian_consent_version: '2026-12-07' });
     expect([res.status, res.body.error?.details]).toEqual([422, { reason: 'child_age_out_of_range' }]);
   });
 });
@@ -104,7 +104,7 @@ describe('QA: impossible calendar dates never reach the database as a 500', () =
     const before = await countOwned(SEED.accountA);
     for (const dob of ['2023-02-30', '2023-04-31', '1980-02-30']) {
       const child = dob.startsWith('2023');
-      const body = child ? { kind: 'child', display_name: 'QA bad date', date_of_birth: dob, guardian_consent: true } : { kind: 'adult', display_name: 'QA bad date', date_of_birth: dob };
+      const body = child ? { kind: 'child', display_name: 'QA bad date', date_of_birth: dob, guardian_consent: true, guardian_consent_version: '2026-12-07' } : { kind: 'adult', display_name: 'QA bad date', date_of_birth: dob };
       const res = await post(SEED.accountA, body, { age: 10 });
       expect(res.status, `${dob} ${JSON.stringify(res.body)}`).toBe(400);
       expect(res.body.error.details.reason).toBe('invalid_date_of_birth');
@@ -125,7 +125,7 @@ describe('QA: cross-account isolation of a newly added profile', () => {
 
   beforeAll(async () => {
     adultId = (await post(SEED.accountB, { kind: 'adult', display_name: 'QA B adult' })).body.id;
-    childId = (await post(SEED.accountB, { kind: 'child', display_name: 'QA B child', date_of_birth: childDob, guardian_consent: true }, { age: 10 })).body.id;
+    childId = (await post(SEED.accountB, { kind: 'child', display_name: 'QA B child', date_of_birth: childDob, guardian_consent: true, guardian_consent_version: '2026-12-07' }, { age: 10 })).body.id;
     expect(adultId).toBeTruthy();
     expect(childId).toBeTruthy();
   });
@@ -169,13 +169,13 @@ describe('QA: cap of 10 counts adults and children the Account owns, not childre
     const acct = SEED.accountViewOnly; // guards SEED.profileChild (view_only) but owns no profile
     expect(await countOwned(acct)).toBe(0);
     for (let i = 1; i <= 10; i += 1) {
-      const body = i % 2 ? { kind: 'adult', display_name: `QA cap ${i}` } : { kind: 'child', display_name: `QA cap ${i}`, date_of_birth: childDob, guardian_consent: true };
+      const body = i % 2 ? { kind: 'adult', display_name: `QA cap ${i}` } : { kind: 'child', display_name: `QA cap ${i}`, date_of_birth: childDob, guardian_consent: true, guardian_consent_version: '2026-12-07' };
       const res = await post(acct, body, { age: 10 });
       expect(res.status, `${i} ${JSON.stringify(res.body)}`).toBe(201);
     }
     for (const body of [
       { kind: 'adult', display_name: 'QA cap 11' },
-      { kind: 'child', display_name: 'QA cap 11c', date_of_birth: childDob, guardian_consent: true },
+      { kind: 'child', display_name: 'QA cap 11c', date_of_birth: childDob, guardian_consent: true, guardian_consent_version: '2026-12-07' },
     ]) {
       const res = await post(acct, body, { age: 10 });
       expect([res.status, res.body.error?.details]).toEqual([422, { reason: 'profile_limit_reached' }]);

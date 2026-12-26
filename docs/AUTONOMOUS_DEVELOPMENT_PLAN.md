@@ -23,7 +23,7 @@ Work state lives in the repo (these docs + git history) and in GitHub issues. An
 ## Backlog (in order)
 1. **13B DEV rollout** — blocked on D-001 and D-002: deploy e0f0f42+, run USDA scripts 1 and 2 (dry run, then apply), verify nutrition on DEV, live imports, 13B DEV report.
 2. **D-005 matcher misses** — regression fixtures, fix, DEV verify.
-3. **Privacy completion** — gap report done (`docs/PRIVACY_GAP_REPORT.md`, P1–P8); building it waits for owner approval (schema/authorization change).
+3. **Privacy completion** — P1–P5 built and on DEV; 2026-12-26: guardian consent text version (D-022, migration db-review APPROVE, server allow-list added; follow-up before production: consent_text_version reference table with FK), PATCH fix (D-021), P8 documented; owner decisions drafted for P7 (retention 30/7 days), D-009 (anonymise rule A or support process B) and the consent document text.
 2a. **D-005** — fixed offline (b0cc420); goes live with the next DEV deploy.
 4. **AI-assisted import (Option B, incremental)** — pasted text first, then schema-less web pages, captions, screenshots. Server-side Claude only.
 5. **Live verification sweep** — job built 2026-12-26 (`live-check.yml`, import > nutrition > plan > grocery on DEV); blocked by D-020 (DEV email confirmation) until the owner flips one DEV setting. Still to add: barcode live providers (needs FatSecret keys), progress screens.

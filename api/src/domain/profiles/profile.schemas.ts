@@ -4,6 +4,7 @@
 
 import { z } from 'zod';
 import { ACCESS_SCOPES } from './profile.repository';
+import { CURRENT_GUARDIAN_CONSENT_VERSION, GUARDIAN_CONSENT_VERSIONS } from '../account/account.schemas';
 
 export const profileIdParamSchema = z.object({
   profile_id: z.uuid({ message: 'profile_id must be a valid UUID.' }),
@@ -69,6 +70,9 @@ export const profilePatchSchema = z
     display_name: z.string().trim().min(1).max(200).optional(),
     date_of_birth: isoDateSchema.nullable().optional(),
   })
+  // Security review L5 (PR #14): unknown fields (account_id, is_child, ...)
+  // are refused with 400 instead of silently stripped, like POST.
+  .strict()
   .refine((body) => body.display_name !== undefined || body.date_of_birth !== undefined, {
     message: 'At least one of display_name or date_of_birth must be provided.',
   });
@@ -86,6 +90,17 @@ export const profileDeleteSchema = z.object({ confirm: z.literal('DELETE') }).st
  * per-Account cap are decided by create_my_profile() in the database
  * (20261207120000_create_my_profile.sql); this schema checks only the shape
  * and the rules that need no stored data. */
+/** Same format as account_consent.version and the database CHECK. */
+export const CONSENT_VERSION_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+
+export const INVALID_GUARDIAN_CONSENT_VERSION_MESSAGE = 'This consent text version is not one the server accepts. Update the app, then try again.';
+
+/** Security review M1/L1 (PR #14): a string in the YYYY-MM-DD format that is
+ * on the server's allow-list (GUARDIAN_CONSENT_VERSIONS). */
+export function isAcceptedGuardianConsentVersion(value: unknown): value is string {
+  return typeof value === 'string' && CONSENT_VERSION_RE.test(value) && (GUARDIAN_CONSENT_VERSIONS as readonly string[]).includes(value);
+}
+
 export const PROFILE_KINDS = ['adult', 'child'] as const;
 export type ProfileKind = (typeof PROFILE_KINDS)[number];
 
@@ -95,6 +110,10 @@ export const profileCreateSchema = z
     display_name: z.string().trim().min(1).max(200),
     date_of_birth: isoDateSchema.nullable().optional(),
     guardian_consent: z.literal(true).optional(),
+    /** D-022 — version (YYYY-MM-DD) of the consent text the guardian was
+     * shown and accepted; must be on GUARDIAN_CONSENT_VERSIONS. Any JSON value is taken here and checked below, so a non-string gets
+     * the same details.reason as an unknown version (QA, PR #14). */
+    guardian_consent_version: z.unknown().optional(),
   })
   .strict()
   .superRefine((body, ctx) => {
@@ -104,9 +123,20 @@ export const profileCreateSchema = z
       }
       if (body.guardian_consent !== true) {
         ctx.addIssue({ code: 'custom', path: ['guardian_consent'], message: "A parent or guardian's consent is required to add a child profile.", params: { reason: 'guardian_consent_required' } });
+      } else if (body.guardian_consent_version === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['guardian_consent_version'], message: 'Say which consent text version the parent or guardian accepted.', params: { reason: 'guardian_consent_version_required' } });
+      } else if (!isAcceptedGuardianConsentVersion(body.guardian_consent_version)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['guardian_consent_version'],
+          message: INVALID_GUARDIAN_CONSENT_VERSION_MESSAGE,
+          params: { reason: 'invalid_guardian_consent_version', current_version: CURRENT_GUARDIAN_CONSENT_VERSION },
+        });
       }
-    } else if (body.guardian_consent !== undefined) {
+    } else if (body.guardian_consent !== undefined || body.guardian_consent_version !== undefined) {
       ctx.addIssue({ code: 'custom', path: ['guardian_consent'], message: 'guardian_consent applies to child profiles only.', params: { reason: 'guardian_consent_not_applicable' } });
     }
-  });
+  })
+  // The check above guarantees a string (or absent); narrow the type for the service.
+  .transform((body) => body as Omit<typeof body, 'guardian_consent_version'> & { guardian_consent_version?: string });
 export type ProfileCreate = z.infer<typeof profileCreateSchema>;

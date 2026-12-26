@@ -60,11 +60,15 @@ export function validate({ params, query, body }: ValidationTargets) {
 /** A schema may tag an issue with a stable reason code
  * (`params: { reason }`, e.g. "date_of_birth_in_future"), the same codes the
  * database functions raise. The first such reason is surfaced as
- * details.reason so a client can act on it; details.issues is unchanged. */
+ * details.reason so a client can act on it; details.issues is unchanged.
+ * Other fixed, non-user values the schema puts in that issue's params (e.g.
+ * `current_version` for invalid_guardian_consent_version) are surfaced next
+ * to it; they never echo the request, and never replace `issues`. */
 function withReason(error: { issues: Array<{ path: PropertyKey[]; message: string; params?: unknown }> }): Record<string, unknown> {
   const tagged = error.issues.find((issue) => typeof (issue.params as { reason?: unknown } | undefined)?.reason === 'string');
-  const reason = (tagged?.params as { reason?: string } | undefined)?.reason;
-  return { issues: formatIssues(error), ...(reason ? { reason } : {}) };
+  if (!tagged) return { issues: formatIssues(error) };
+  const params = tagged.params as Record<string, unknown>;
+  return { ...params, issues: formatIssues(error) };
 }
 
 function formatIssues(error: { issues: Array<{ path: PropertyKey[]; message: string }> }): Array<{

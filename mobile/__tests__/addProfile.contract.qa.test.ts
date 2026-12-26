@@ -9,7 +9,7 @@ import type { z } from 'zod';
 
 import { profileCreatedSchema, profileSchema } from '../src/api/contracts/profile';
 import { ApiError, type ApiErrorKind } from '../src/api/errors';
-import { addProfileFailureText, validateAddProfile } from '../src/features/profile/AddProfileScreen';
+import { addProfileFailureText, GUARDIAN_CONSENT_TEXT_VERSION, validateAddProfile } from '../src/features/profile/AddProfileScreen';
 import { t } from '../src/i18n';
 
 interface ApiProfileSchemas {
@@ -51,11 +51,11 @@ describe('request body: what the app sends is exactly what the strict API schema
     expect(parsed.data).toEqual(checked.body);
   });
 
-  it('child body carries exactly kind, display_name, date_of_birth, guardian_consent=true; adult never carries consent', () => {
+  it('child body carries exactly kind, display_name, date_of_birth, guardian_consent=true, guardian_consent_version (D-022); adult never carries consent', () => {
     const child = validateAddProfile({ kind: 'child', name: 'Kid', dateOfBirth: '2018-03-04', consent: true }, TODAY);
     const adult = validateAddProfile({ kind: 'adult', name: 'Lee', dateOfBirth: '', consent: true }, TODAY);
-    expect(child.ok && Object.keys(child.body).sort()).toEqual(['date_of_birth', 'display_name', 'guardian_consent', 'kind']);
-    expect(child.ok && child.body).toMatchObject({ guardian_consent: true });
+    expect(child.ok && Object.keys(child.body).sort()).toEqual(['date_of_birth', 'display_name', 'guardian_consent', 'guardian_consent_version', 'kind']);
+    expect(child.ok && child.body).toMatchObject({ guardian_consent: true, guardian_consent_version: GUARDIAN_CONSENT_TEXT_VERSION });
     expect(adult.ok && Object.keys(adult.body).sort()).toEqual(['display_name', 'kind']);
   });
 
@@ -106,6 +106,9 @@ describe('error reasons: same strings on both sides', () => {
     date_of_birth_required: 'validation',
     guardian_consent_required: 'validation',
     guardian_consent_not_applicable: 'validation',
+    // D-022 (2026-12-26)
+    guardian_consent_version_required: 'validation',
+    invalid_guardian_consent_version: 'validation',
     invalid_profile_kind: 'validation',
     reauthentication_required: 'forbidden',
     idempotency_key_reused: 'conflict',

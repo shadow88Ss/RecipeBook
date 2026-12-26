@@ -24,18 +24,18 @@ describe('profileCreateSchema', () => {
   });
 
   it('accepts a child with a date of birth and consent', () => {
-    expect(ok({ kind: 'child', display_name: 'Yusuf', date_of_birth: DOB, guardian_consent: true })).toBe(true);
+    expect(ok({ kind: 'child', display_name: 'Yusuf', date_of_birth: DOB, guardian_consent: true, guardian_consent_version: '2026-12-07' })).toBe(true);
   });
 
   it('rejects a child without a date of birth or consent', () => {
-    expect(issuesOf({ kind: 'child', display_name: 'Yusuf', guardian_consent: true })).toEqual(['date_of_birth']);
-    expect(issuesOf({ kind: 'child', display_name: 'Yusuf', date_of_birth: null, guardian_consent: true })).toEqual(['date_of_birth']);
+    expect(issuesOf({ kind: 'child', display_name: 'Yusuf', guardian_consent: true, guardian_consent_version: '2026-12-07' })).toEqual(['date_of_birth']);
+    expect(issuesOf({ kind: 'child', display_name: 'Yusuf', date_of_birth: null, guardian_consent: true, guardian_consent_version: '2026-12-07' })).toEqual(['date_of_birth']);
     expect(issuesOf({ kind: 'child', display_name: 'Yusuf', date_of_birth: DOB })).toEqual(['guardian_consent']);
     expect(ok({ kind: 'child', display_name: 'Yusuf', date_of_birth: DOB, guardian_consent: false })).toBe(false);
   });
 
   it('rejects consent on an adult', () => {
-    expect(issuesOf({ kind: 'adult', display_name: 'Aunt', guardian_consent: true })).toEqual(['guardian_consent']);
+    expect(issuesOf({ kind: 'adult', display_name: 'Aunt', guardian_consent: true, guardian_consent_version: '2026-12-07' })).toEqual(['guardian_consent']);
   });
 
   it('rejects client-set fields, unknown kinds and missing kind', () => {
@@ -54,9 +54,9 @@ describe('profileCreateSchema', () => {
 
   it('rejects a future, malformed or impossible date of birth', () => {
     const future = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
-    expect(ok({ kind: 'child', display_name: 'Y', date_of_birth: future, guardian_consent: true })).toBe(false);
-    expect(ok({ kind: 'child', display_name: 'Y', date_of_birth: '01/06/2018', guardian_consent: true })).toBe(false);
-    expect(ok({ kind: 'child', display_name: 'Y', date_of_birth: '2018-13-01', guardian_consent: true })).toBe(false);
+    expect(ok({ kind: 'child', display_name: 'Y', date_of_birth: future, guardian_consent: true, guardian_consent_version: '2026-12-07' })).toBe(false);
+    expect(ok({ kind: 'child', display_name: 'Y', date_of_birth: '01/06/2018', guardian_consent: true, guardian_consent_version: '2026-12-07' })).toBe(false);
+    expect(ok({ kind: 'child', display_name: 'Y', date_of_birth: '2018-13-01', guardian_consent: true, guardian_consent_version: '2026-12-07' })).toBe(false);
   });
 });
 
@@ -185,17 +185,17 @@ describe('ProfileService.createProfile', () => {
 
   it('maps kind to p_is_child and never sends consent for an adult', async () => {
     const { service, calls } = build(async () => 'new-id');
-    await service.createProfile(auth, { kind: 'child', display_name: 'Y', date_of_birth: DOB, guardian_consent: true });
+    await service.createProfile(auth, { kind: 'child', display_name: 'Y', date_of_birth: DOB, guardian_consent: true, guardian_consent_version: '2026-12-07' });
     await service.createProfile(auth, { kind: 'adult', display_name: 'Z' });
     expect(calls).toEqual([
-      { fn: 'create_my_profile', args: { p_display_name: 'Y', p_is_child: true, p_date_of_birth: DOB, p_guardian_consent: true } },
-      { fn: 'create_my_profile', args: { p_display_name: 'Z', p_is_child: false, p_date_of_birth: null, p_guardian_consent: null } },
+      { fn: 'create_my_profile', args: { p_display_name: 'Y', p_is_child: true, p_date_of_birth: DOB, p_guardian_consent: true, p_guardian_consent_version: '2026-12-07' } },
+      { fn: 'create_my_profile', args: { p_display_name: 'Z', p_is_child: false, p_date_of_birth: null, p_guardian_consent: null, p_guardian_consent_version: null } },
     ]);
   });
 
   it('returns the DTO read back through RLS; maps database errors', async () => {
     const { service } = build(async () => 'new-id');
-    expect(await service.createProfile(auth, { kind: 'child', display_name: 'Y', date_of_birth: DOB, guardian_consent: true })).toEqual(row);
+    expect(await service.createProfile(auth, { kind: 'child', display_name: 'Y', date_of_birth: DOB, guardian_consent: true, guardian_consent_version: '2026-12-07' })).toEqual(row);
     const failing = build(async () => {
       throw dbErr('P0422', 'profile_limit_reached');
     });
@@ -211,7 +211,7 @@ describe('D-014: impossible calendar dates are a 400 invalid_date_of_birth, neve
   });
 
   it('the create and patch schemas tag an impossible date with reason invalid_date_of_birth', () => {
-    const create = profileCreateSchema.safeParse({ kind: 'child', display_name: 'Y', date_of_birth: '2023-02-30', guardian_consent: true });
+    const create = profileCreateSchema.safeParse({ kind: 'child', display_name: 'Y', date_of_birth: '2023-02-30', guardian_consent: true, guardian_consent_version: '2026-12-07' });
     expect(create.success).toBe(false);
     expect(create.error?.issues.some((i) => ((i as { params?: { reason?: string } }).params)?.reason === 'invalid_date_of_birth')).toBe(true);
     const patch = profilePatchSchema.safeParse({ date_of_birth: '1980-02-30' });

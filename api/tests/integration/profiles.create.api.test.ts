@@ -126,7 +126,7 @@ describe('POST /v1/profiles — child', () => {
   let childId = '';
 
   it('201 with a recent sign-in: grant self/self/full_management with consent, extension off, audit row', async () => {
-    const res = await as(SEED.accountA, 10).post('/v1/profiles', { kind: 'child', display_name: NAME_CHILD, date_of_birth: childDob, guardian_consent: true });
+    const res = await as(SEED.accountA, 10).post('/v1/profiles', { kind: 'child', display_name: NAME_CHILD, date_of_birth: childDob, guardian_consent: true, guardian_consent_version: '2026-12-07' });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     expect(profileDtoSchema.strict().parse(res.body)).toMatchObject({
       account_id: SEED.accountA,
@@ -138,10 +138,11 @@ describe('POST /v1/profiles — child', () => {
     childId = res.body.id;
 
     const grant = await pool.query(
-      'select guardian_account_id, granted_by_account_id, authorization_scope, consented_at is not null as consented, revoked_at from guardian_authorization where child_profile_id = $1',
+      'select guardian_account_id, granted_by_account_id, authorization_scope, consented_at is not null as consented, consent_text_version, revoked_at from guardian_authorization where child_profile_id = $1',
       [childId],
     );
-    expect(grant.rows).toEqual([{ guardian_account_id: SEED.accountA, granted_by_account_id: SEED.accountA, authorization_scope: 'full_management', consented: true, revoked_at: null }]);
+    // D-022: the consent text version the guardian accepted is on the grant.
+    expect(grant.rows).toEqual([{ guardian_account_id: SEED.accountA, granted_by_account_id: SEED.accountA, authorization_scope: 'full_management', consented: true, consent_text_version: '2026-12-07', revoked_at: null }]);
     const ext = await pool.query('select guardian_pediatric_workflow_enabled from child_profile_extension where profile_id = $1', [childId]);
     expect(ext.rows).toEqual([{ guardian_pediatric_workflow_enabled: false }]);
     const audit = await pool.query("select event_payload from audit_event where event_type = 'profile_created' and subject_id = $1", [childId]);
@@ -162,7 +163,7 @@ describe('POST /v1/profiles — child', () => {
   it('without a recent sign-in: 403 reauthentication_required (same shape as DELETE) and nothing written', async () => {
     const before = await rowCounts();
     for (const session of [as(SEED.accountA), as(SEED.accountA, 301)]) {
-      const res = await session.post('/v1/profiles', { kind: 'child', display_name: NAME_CHILD, date_of_birth: childDob, guardian_consent: true });
+      const res = await session.post('/v1/profiles', { kind: 'child', display_name: NAME_CHILD, date_of_birth: childDob, guardian_consent: true, guardian_consent_version: '2026-12-07' });
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe('FORBIDDEN');
       expect(res.body.error.message).toBe('Please sign in again to continue.');
@@ -176,8 +177,8 @@ describe('POST /v1/profiles — child', () => {
     const bodies = [
       { kind: 'child', display_name: NAME_CHILD, date_of_birth: childDob },
       { kind: 'child', display_name: NAME_CHILD, date_of_birth: childDob, guardian_consent: false },
-      { kind: 'child', display_name: NAME_CHILD, guardian_consent: true },
-      { kind: 'child', display_name: NAME_CHILD, date_of_birth: null, guardian_consent: true },
+      { kind: 'child', display_name: NAME_CHILD, guardian_consent: true, guardian_consent_version: '2026-12-07' },
+      { kind: 'child', display_name: NAME_CHILD, date_of_birth: null, guardian_consent: true, guardian_consent_version: '2026-12-07' },
     ];
     for (const body of bodies) {
       const res = await as(SEED.accountA, 10).post('/v1/profiles', body);
@@ -211,7 +212,7 @@ describe('POST /v1/profiles — child', () => {
 describe('POST /v1/profiles — age rules (422)', () => {
   it('a child must be under 18 today; an adult with a date of birth must be 18 or over; nothing written', async () => {
     const before = await rowCounts();
-    const child = await as(SEED.accountA, 10).post('/v1/profiles', { kind: 'child', display_name: 'Too old', date_of_birth: eighteenYearsAgo, guardian_consent: true });
+    const child = await as(SEED.accountA, 10).post('/v1/profiles', { kind: 'child', display_name: 'Too old', date_of_birth: eighteenYearsAgo, guardian_consent: true, guardian_consent_version: '2026-12-07' });
     expect(child.status).toBe(422);
     expect(child.body.error.code).toBe('UNPROCESSABLE');
     expect(child.body.error.details).toEqual({ reason: 'child_age_out_of_range' });
@@ -223,7 +224,7 @@ describe('POST /v1/profiles — age rules (422)', () => {
   });
 
   it('a future date of birth is a 400', async () => {
-    const res = await as(SEED.accountA, 10).post('/v1/profiles', { kind: 'child', display_name: 'Future', date_of_birth: tomorrow, guardian_consent: true });
+    const res = await as(SEED.accountA, 10).post('/v1/profiles', { kind: 'child', display_name: 'Future', date_of_birth: tomorrow, guardian_consent: true, guardian_consent_version: '2026-12-07' });
     expect(res.status).toBe(400);
   });
 });
@@ -289,7 +290,7 @@ describe('POST /v1/profiles — Idempotency-Key', () => {
 
   it('a refused child request (403) is not stored: the retry after signing in again succeeds once', async () => {
     const key = `add-child-${randomUUID()}`;
-    const body = { kind: 'child', display_name: 'Retry Child', date_of_birth: childDob, guardian_consent: true };
+    const body = { kind: 'child', display_name: 'Retry Child', date_of_birth: childDob, guardian_consent: true, guardian_consent_version: '2026-12-07' };
     expect((await as(SEED.accountB).post('/v1/profiles', body, { 'Idempotency-Key': key })).status).toBe(403);
     const ok = await as(SEED.accountB, 5).post('/v1/profiles', body, { 'Idempotency-Key': key });
     expect(ok.status).toBe(201);
@@ -305,7 +306,7 @@ describe('D-018: idempotency replay holds no personal data; key format', () => {
   it('a replay after the child Profile is deleted is 409 idempotency_resource_gone with none of its data', async () => {
     const key = `profile-${Date.now().toString(36)}-${randomUUID().replace(/-/g, '').slice(0, 20)}`;
     const name = 'Deleted Child D016';
-    const body = { kind: 'child', display_name: name, date_of_birth: childDob, guardian_consent: true };
+    const body = { kind: 'child', display_name: name, date_of_birth: childDob, guardian_consent: true, guardian_consent_version: '2026-12-07' };
     const created = await as(SEED.accountB, 5).post('/v1/profiles', body, { 'Idempotency-Key': key });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
 
@@ -388,14 +389,59 @@ describe('D-013: PATCH /v1/profiles/:id applies the same date-of-birth rules as 
     expect(res.status).toBe(403);
   });
 
+  it('db-review 20261207130000 F2: an unchanged birth date is not re-checked (a child Profile whose holder has turned 18)', async () => {
+    // Seeded as the table owner: INSERT has no age trigger; a child Profile
+    // reaches 18 with time, and is_child is immutable.
+    const grown = randomUUID();
+    await pool.query("insert into profile (id, account_id, display_name, is_child, date_of_birth) values ($1, $2, 'Grown', true, '2000-01-01')", [grown, SEED.accountA]);
+    await pool.query("insert into guardian_authorization (guardian_account_id, child_profile_id, authorization_scope, granted_by_account_id, consented_at) values ($1, $2, 'full_management', $1, now())", [SEED.accountA, grown]);
+    // Repeating the stored date next to a new name (what an edit form sends): 200, name changed, date kept.
+    const both = await as(SEED.accountA).patch(`/v1/profiles/${grown}`, { display_name: 'Grown up', date_of_birth: '2000-01-01' });
+    expect(both.status, JSON.stringify(both.body)).toBe(200);
+    expect(both.body).toMatchObject({ display_name: 'Grown up', date_of_birth: '2000-01-01' });
+    // Only the unchanged date: 200, nothing written.
+    const only = await as(SEED.accountA).patch(`/v1/profiles/${grown}`, { date_of_birth: '2000-01-01' });
+    expect(only.status, JSON.stringify(only.body)).toBe(200);
+    expect(only.body.display_name).toBe('Grown up');
+    // A CHANGED date is still checked: another 18+ date is refused.
+    const changed = await as(SEED.accountA).patch(`/v1/profiles/${grown}`, { date_of_birth: '2000-01-02' });
+    expect([changed.status, changed.body.error?.details]).toEqual([422, { reason: 'child_age_out_of_range' }]);
+    expect(await dobOf(grown)).toBe('2000-01-01');
+  });
+
+  it('D-022: a child needs the consent text version (YYYY-MM-DD); an adult may not send one; nothing written', async () => {
+    const before = await rowCounts();
+    const base = { kind: 'child', display_name: 'V', date_of_birth: childDob, guardian_consent: true };
+    const missing = await as(SEED.accountA, 10).post('/v1/profiles', base);
+    expect([missing.status, missing.body.error?.details?.reason]).toEqual([400, 'guardian_consent_version_required']);
+    const bad = await as(SEED.accountA, 10).post('/v1/profiles', { ...base, guardian_consent_version: 'latest' });
+    expect([bad.status, bad.body.error?.details?.reason]).toEqual([400, 'invalid_guardian_consent_version']);
+    const adult = await as(SEED.accountA).post('/v1/profiles', { kind: 'adult', display_name: 'V', guardian_consent_version: '2026-12-07' });
+    expect([adult.status, adult.body.error?.details?.reason]).toEqual([400, 'guardian_consent_not_applicable']);
+    expect(await rowCounts()).toEqual(before);
+  });
+
+  it('PR #14 security M1/L1: only a server-listed consent text version is accepted; anything else is 400 with details.current_version; nothing written', async () => {
+    const before = await rowCounts();
+    const base = { kind: 'child', display_name: 'V', date_of_birth: childDob, guardian_consent: true };
+    // Well-formed but not a text the app ever showed, an impossible date, and a non-string.
+    for (const version of ['2026-12-26', '2099-01-01', '2026-13-45', '0000-00-00', 20261207, null, ['2026-12-07']]) {
+      const res = await as(SEED.accountA, 10).post('/v1/profiles', { ...base, guardian_consent_version: version });
+      expect([res.status, res.body.error?.code], JSON.stringify(version)).toEqual([400, 'VALIDATION_ERROR']);
+      expect(res.body.error.details, JSON.stringify(version)).toMatchObject({ reason: 'invalid_guardian_consent_version', current_version: '2026-12-07' });
+    }
+    expect(await rowCounts()).toEqual(before);
+    // The listed version is accepted and stored as sent: see the child creation case above (consent_text_version '2026-12-07').
+  });
+
   it('POST carries the same reason codes on schema-level refusals', async () => {
-    const future = await as(SEED.accountA, 10).post('/v1/profiles', { kind: 'child', display_name: 'F', date_of_birth: tomorrow, guardian_consent: true });
+    const future = await as(SEED.accountA, 10).post('/v1/profiles', { kind: 'child', display_name: 'F', date_of_birth: tomorrow, guardian_consent: true, guardian_consent_version: '2026-12-07' });
     expect(future.body.error.details.reason).toBe('date_of_birth_in_future');
     const noConsent = await as(SEED.accountA, 10).post('/v1/profiles', { kind: 'child', display_name: 'F', date_of_birth: childDob });
     expect(noConsent.body.error.details.reason).toBe('guardian_consent_required');
-    const noDob = await as(SEED.accountA, 10).post('/v1/profiles', { kind: 'child', display_name: 'F', guardian_consent: true });
+    const noDob = await as(SEED.accountA, 10).post('/v1/profiles', { kind: 'child', display_name: 'F', guardian_consent: true, guardian_consent_version: '2026-12-07' });
     expect(noDob.body.error.details.reason).toBe('date_of_birth_required');
-    const adultConsent = await as(SEED.accountA).post('/v1/profiles', { kind: 'adult', display_name: 'F', guardian_consent: true });
+    const adultConsent = await as(SEED.accountA).post('/v1/profiles', { kind: 'adult', display_name: 'F', guardian_consent: true, guardian_consent_version: '2026-12-07' });
     expect(adultConsent.body.error.details.reason).toBe('guardian_consent_not_applicable');
   });
 });
