@@ -116,6 +116,7 @@ let accountId = '';
 let profileId = '';
 /** Every request the sweep made: "METHOD /path" (API and auth stub). */
 const requests: string[] = [];
+let stallGroceryMs = 0;
 
 /** Minimal Supabase Auth stub: sign-in and sign-out only (no sign-up route). */
 function createAuthStub() {
@@ -218,6 +219,12 @@ beforeAll(async () => {
   const outer = express();
   outer.use((req, _res, next) => {
     requests.push(`${req.method} ${req.path}`);
+    // QA: optionally stall grocery generation so the script deadline fires
+    // mid-sweep, after the plan exists (abort path, not a FAIL step).
+    if (stallGroceryMs > 0 && req.method === 'POST' && req.path.endsWith('/grocery-lists')) {
+      setTimeout(() => next(), stallGroceryMs);
+      return;
+    }
     next();
   });
   outer.use(api);
@@ -316,4 +323,23 @@ describe('live-check sweep (run.mjs) against the local API', () => {
     expect(code, out).toBe(0);
     expect(await planStatuses()).toEqual({ 'marked:archived': 4, 'unmarked:draft': 1 });
   }, 120_000);
+
+  it('QA: the script deadline firing mid-sweep (an abort, not a failed step) still archives the confirmed plan and exits 1', async () => {
+    const before = await planStatuses();
+    stallGroceryMs = 8_000;
+    try {
+      // 6 s total: 3 s for the sweep, 3 s reserved for clean-up (config.mjs budget()).
+      const { code, out } = await runSweep(Object.keys(PAGES).slice(0, 1), { minImports: 1, env: { LIVE_CHECK_DEADLINE_MS: '6000' } });
+      expect(lineFor(out, 'Confirm plan'), out).toMatch(/^PASS /);
+      expect(lineFor(out, 'Sweep ran to completion'), out).toMatch(/^FAIL .*script deadline reached/);
+      expect(lineFor(out, 'Clean-up: meal plans created by this run archived'), out).toMatch(/^PASS .*1\/1 archived/);
+      expect(out).not.toContain('PASS Generate grocery list');
+      expect(code).toBe(1);
+    } finally {
+      stallGroceryMs = 0;
+    }
+    const after = await planStatuses();
+    expect(after['marked:archived']).toBe((before['marked:archived'] ?? 0) + 1);
+    expect(Object.keys(after).filter((k) => k.startsWith('marked:') && k !== 'marked:archived')).toEqual([]);
+  }, 60_000);
 });
