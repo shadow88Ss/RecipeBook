@@ -242,7 +242,7 @@ test('summary escapes third-party Markdown/HTML and caps its length', () => {
   const tableRows = md.split('\n').filter((l) => l.startsWith('| s ') || l.startsWith('| evil'));
   for (const row of tableRows) {
     const unescapedPipes = row.replace(/\\\|/g, '').split('|').length - 1;
-    assert.ok(unescapedPipes === 4 || unescapedPipes === 9, `table row keeps its columns: ${row}`);
+    assert.ok(unescapedPipes === 4 || unescapedPipes === 10, `table row keeps its columns: ${row}`);
   }
   assert.ok(!/(^|[^\\])[<>]/m.test(md.replace(/^\|.*\| (Step|Host) \|.*$/gm, '')), 'no unescaped < or >');
   assert.ok(!/(^|[^\\])\]\\?\(/.test(md), 'no link syntax');
@@ -278,15 +278,20 @@ async function fakeServer(mode = {}) {
       if (p === '/v1/profiles') return send(200, { data: [{ id: PID }] });
       if (req.method === 'GET' && p === `${b}/meal-plans`) return send(200, { data: [{ id: 'old1', name: `${MARKER} Live check 0`, status: 'active' }, { id: 'mine', name: 'My week', status: 'draft' }], pagination: { nextCursor: null } });
       if (req.method === 'GET' && p === `${b}/recipes`) return send(200, { data: [{ title: `${MARKER} Old` }], pagination: { nextCursor: null } });
-      if (p === `${b}/recipe-imports`) return send(201, { id: 'imp1', status: 'needs_confirmation', draft: { title: 'Soup', description: '', servings: 2, instructions: ['Cook'], ingredients: [{ text: '1 cup lentils' }], source_nutrition: null } });
-      if (p === `${b}/recipe-imports/imp1/save`) return send(201, { id: 'r1', current_version_id: 'v1' });
+      if (p === `${b}/recipes/r1`) return send(200, { id: 'r1', title: `${MARKER} Soup`, current_version: { id: 'v1' } });
+      if (p === `${b}/recipe-imports`) return send(201, { id: 'imp1', status: 'needs_confirmation', existing_recipe_id: mode.existing ? 'r1' : null, draft: { title: 'Soup', description: '', servings: 2, instructions: ['Cook'], ingredients: [{ text: '1 cup lentils' }], source_nutrition: null } });
+      if (p === `${b}/recipe-imports/imp1/save`) return send(201, { id: 'r1', current_version: { id: 'v1' } });
       if (p === `${b}/recipes/r1/nutrition`) return send(200, nutritionBody);
       if (req.method === 'POST' && p === `${b}/meal-plans`) {
         plans.mp1 = 'draft';
         return send(201, { id: 'mp1' });
       }
       if (p === `${b}/meal-plans/mp1/days`) return send(201, { days: [{ id: 'd1' }] });
-      if (p === `${b}/meal-plans/mp1/days/d1/meals`) return send(201, {});
+      if (p === `${b}/meal-plans/mp1/days/d1/meals`) {
+        // Like plannedItemInputSchema: a recipe item needs its version id (D-023).
+        if (!body.items.every((i) => i.recipe_id && i.recipe_version_id)) return send(400, { error: { code: 'VALIDATION_ERROR' } });
+        return send(201, {});
+      }
       if (p === `${b}/meal-plans/mp1/nutrition`) return send(200, { whole_plan: { summary: { energy_kcal: { value: 400 } } } });
       if (p === `${b}/meal-plans/mp1/confirm`) {
         if ((mode.confirm ?? 200) !== 200) return send(mode.confirm, { error: { code: 'internal' } });
@@ -429,6 +434,22 @@ test('script deadline stops a hanging step and keeps time for clean-up', async (
     assert.equal(r.code, 1);
     assert.equal(srv.plans.mp1, 'archived');
     assert.match(r.summary, /script deadline reached; cleaned up/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('a page saved by an earlier run is reused (one recipe per link), not saved again', async () => {
+  const srv = await fakeServer({ existing: true });
+  try {
+    const r = await runSweep(srv.url, SECRETS);
+    assert.equal(r.code, 0, r.out);
+    assert.ok(!srv.log.some((l) => l.path.endsWith('/save')), 'no second save');
+    const meal = srv.log.find((l) => l.path.endsWith('/meals'));
+    assert.equal(meal.body.items[0].recipe_version_id, 'v1');
+    assert.match(r.out, /1\/1: 0 saved now, 1 reused/);
+    assert.match(r.out, /INFO Save path — not exercised this run/);
+    assert.equal(srv.plans.mp1, 'archived');
   } finally {
     await srv.close();
   }

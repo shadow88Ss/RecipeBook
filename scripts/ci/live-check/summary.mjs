@@ -40,9 +40,9 @@ export function buildSummary(state) {
   }
   if (state.recipeRows?.length) {
     lines.push('', '### Recipes', '');
-    lines.push('| Host | Import | Ingredients (auto / suggested / none) | Calculated | kcal/serving | P / C / F g | Page kcal | Sanity |', '|---|---|---|---|---|---|---|---|');
+    lines.push('| Host | Import | Saved | Ingredients (auto / suggested / none) | Calculated | kcal/serving | P / C / F g | Page kcal | Sanity |', '|---|---|---|---|---|---|---|---|---|');
     for (const r of state.recipeRows) {
-      lines.push(`| ${[r.host, r.import, r.lines, r.calculated, r.kcal, r.macros, r.page, r.sanity].map(e).join(' | ')} |`);
+      lines.push(`| ${[r.host, r.import, r.saved, r.lines, r.calculated, r.kcal, r.macros, r.page, r.sanity].map(e).join(' | ')} |`);
     }
   }
   if (state.cleanup?.length) {

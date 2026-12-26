@@ -156,8 +156,8 @@ async function main() {
 
     try {
       const left = await cleanupLeftovers(api, base);
-      info('Leftovers of earlier runs', `${left.plansArchived} marked plans archived now, ${left.plansFailed} could not be archived, ${left.plansAlreadyArchived} already archived; ${left.recipesLeft} marked recipes remain (no delete route)`);
-      cleanupNotes.push(`Start: ${left.plansArchived} leftover ${MARKER} meal plans archived (${left.plansFailed} failed, ${left.plansAlreadyArchived} already archived). ${left.recipesLeft} ${MARKER} recipes from earlier runs remain: the API has no recipe delete or archive route.`);
+      info('Leftovers of earlier runs', `${left.plansArchived} marked plans archived now, ${left.plansFailed} could not be archived, ${left.plansAlreadyArchived} already archived; ${left.recipesLeft} marked recipes on the account (reused by later runs; no delete route)`);
+      cleanupNotes.push(`Start: ${left.plansArchived} leftover ${MARKER} meal plans archived (${left.plansFailed} failed, ${left.plansAlreadyArchived} already archived). ${left.recipesLeft} ${MARKER} recipes from earlier runs stay on the account and are reused (one recipe per link; the API has no recipe delete or archive route).`);
       if (left.plansFailed) findings.push(`${left.plansFailed} leftover ${MARKER} meal plans could not be archived.`);
     } catch (err) {
       info('Leftovers of earlier runs', `not checked (${err?.name ?? 'error'})`);
@@ -203,7 +203,7 @@ async function sweep(api, base, registry) {
     } catch {
       host = 'invalid URL';
     }
-    const row = { host, import: '-', lines: '-', calculated: '-', kcal: '-', macros: '-', page: '-', sanity: '-' };
+    const row = { host, import: '-', saved: '-', lines: '-', calculated: '-', kcal: '-', macros: '-', page: '-', sanity: '-' };
     recipeRows.push(row);
     if (host === 'invalid URL') continue;
     const imp = await api('POST', `${base}/recipe-imports`, { url, idempotency_key: `lc-${randomUUID()}` });
@@ -218,16 +218,31 @@ async function sweep(api, base, registry) {
     const pageKcal = statedKcal(draft.source_nutrition);
     row.page = pageKcal === null ? 'not stated' : String(pageKcal);
     if (draft.servings === null) findings.push(`${host}: page gives no numeric servings; the sweep used 4, as a user would type a number.`);
-    const body = saveBodyFromDraft(draft, 4);
-    body.title = markTitle(body.title);
-    const save = await api('POST', `${base}/recipe-imports/${imp.json.id}/save`, body);
-    if (save.status !== 201) {
-      row.sanity = `save HTTP ${save.status} ${errCode(save)}`;
-      findings.push(`${host}: saving the unchanged draft returned ${save.status} ${errCode(save)}.`);
-      continue;
+    let recipe;
+    if (imp.json.existing_recipe_id) {
+      // The API keeps one recipe per source link per profile (409 on a second
+      // save), so on the fixed test account a page saved by an earlier run is
+      // reused: the import is still checked, the save is not repeated.
+      const existing = await api('GET', `${base}/recipes/${imp.json.existing_recipe_id}`);
+      if (existing.status !== 200) {
+        row.sanity = `existing recipe HTTP ${existing.status}`;
+        continue;
+      }
+      recipe = existing.json;
+      row.saved = 'reused';
+    } else {
+      const body = saveBodyFromDraft(draft, 4);
+      body.title = markTitle(body.title);
+      const save = await api('POST', `${base}/recipe-imports/${imp.json.id}/save`, body);
+      if (save.status !== 201) {
+        row.sanity = `save HTTP ${save.status} ${errCode(save)}`;
+        findings.push(`${host}: saving the unchanged draft returned ${save.status} ${errCode(save)}.`);
+        continue;
+      }
+      recipe = save.json;
+      row.saved = 'new';
+      registry.add('recipe', recipe?.id);
     }
-    const recipe = save.json;
-    registry.add('recipe', recipe?.id);
     const nut = await api('GET', `${base}/recipes/${recipe.id}/nutrition`);
     if (nut.status !== 200) {
       row.sanity = `nutrition HTTP ${nut.status}`;
@@ -248,7 +263,10 @@ async function sweep(api, base, registry) {
   }
   const imported = recipeRows.filter((r) => r.import === 'needs_confirmation').length;
   step('Website import (13A)', imported >= MIN_IMPORTS, `${imported}/${URLS.length} imported (need ${MIN_IMPORTS})`);
-  step('Imported drafts save unchanged', saved.length === imported, `${saved.length}/${imported}`);
+  const savedNew = recipeRows.filter((r) => r.saved === 'new').length;
+  const reused = recipeRows.filter((r) => r.saved === 'reused').length;
+  step('Imported drafts save unchanged (or reuse the earlier save)', saved.length === imported, `${saved.length}/${imported}: ${savedNew} saved now, ${reused} reused from an earlier run (one recipe per link)`);
+  if (imported > 0 && savedNew === 0) info('Save path', 'not exercised this run: every imported page was already saved on the test account by an earlier run');
   const sane = saved.filter((s) => s.check.ok).length;
   step('Ingredient nutrition present and sane (13B)', saved.length > 0 && sane === saved.length, `${sane}/${saved.length} recipes within bounds`);
   if (!saved.length) return;
@@ -262,7 +280,7 @@ async function sweep(api, base, registry) {
   const day = await api('POST', `${base}/meal-plans/${planId}/days`, { plan_date: tomorrow });
   const dayId = day.json?.days?.[0]?.id;
   if (!step('Add plan day', day.status === 201 && !!dayId, `status ${day.status}`)) return;
-  const items = saved.map((s) => ({ type: 'recipe', recipe_id: s.recipe.id, recipe_version_id: s.recipe.current_version_id, servings: 1 }));
+  const items = saved.map((s) => ({ type: 'recipe', recipe_id: s.recipe.id, recipe_version_id: s.recipe.current_version?.id, servings: 1 }));
   const meal = await api('POST', `${base}/meal-plans/${planId}/days/${dayId}/meals`, { meal_type: 'dinner', items });
   if (!step('Plan a meal with the imported recipes', meal.status === 201, `status ${meal.status} ${errCode(meal)}, ${items.length} recipes`.trim())) return;
   const planNut = await api('GET', `${base}/meal-plans/${planId}/nutrition`);
