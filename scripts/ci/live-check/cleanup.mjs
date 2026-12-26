@@ -18,7 +18,7 @@ export const markTitle = (title, max = TITLE_MAX) => {
   const t = `${MARKER} ${String(title ?? '').trim()}`.trim();
   return t.length > max ? t.slice(0, max).trimEnd() : t;
 };
-export const hasMarker = (t) => typeof t === 'string' && t.includes(MARKER);
+export const hasMarker = (t) => typeof t === 'string' && t.startsWith(MARKER + ' ');
 
 /** Dependents first: a grocery list hangs off a plan, a plan references recipes, a recipe comes from an import. */
 export const CLEANUP_ORDER = Object.freeze(['grocery_list', 'meal_plan', 'recipe', 'recipe_import']);

@@ -29,7 +29,7 @@ name: Live check (DEV)
 
 on:
   push:
-    branches: ['claude/**']
+    branches: ['claude/project-thread-qnj5ra']
   workflow_dispatch:
     inputs:
       recipe_urls:
@@ -81,4 +81,4 @@ jobs:
           LIVE_CHECK_PASSWORD: ${{ secrets.LIVE_CHECK_PASSWORD }}
         run: |
           export RECIPE_URLS="${INPUT_URLS:-$DEFAULT_RECIPE_URLS}"
-          node scripts/ci/live-check/run.mjs
+          exec node scripts/ci/live-check/run.mjs

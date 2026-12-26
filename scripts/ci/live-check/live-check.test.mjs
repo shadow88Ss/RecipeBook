@@ -13,7 +13,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkRecipeNutrition, statedKcal } from './sanity.mjs';
 import { saveBodyFromDraft } from './draftBody.mjs';
-import { CLEANUP_ORDER, MARKER, archiveMealPlan, cleanupCreated, cleanupLeftovers, createRegistry, markTitle, orderForCleanup } from './cleanup.mjs';
+import { CLEANUP_ORDER, hasMarker, MARKER, archiveMealPlan, cleanupCreated, cleanupLeftovers, createRegistry, markTitle, orderForCleanup } from './cleanup.mjs';
 import { buildSummary, mdEscape } from './summary.mjs';
 import { budget, readCredentials } from './config.mjs';
 
@@ -453,4 +453,10 @@ test('a page saved by an earlier run is reused (one recipe per link), not saved 
   } finally {
     await srv.close();
   }
+});
+
+test('security S3: only titles that start with the marker count as live-check data', () => {
+  assert.equal(hasMarker('[live-check] Live check 1'), true);
+  assert.equal(hasMarker('notes [live-check] ideas'), false);
+  assert.equal(hasMarker('[live-check]x'), false);
 });

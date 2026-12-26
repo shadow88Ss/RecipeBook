@@ -73,6 +73,7 @@ Use an email address you control. A plus-address works, for example `yourname+li
 10. Tap **Environments**.
 11. Tap **New environment** (if `live-check` is already listed, tap it and go to step 13).
 12. Type the name `live-check` and tap **Configure environment**.
+12a. Under **Deployment branches and tags**, choose **Selected branches and tags**, tap **Add deployment branch or tag rule**, type `claude/project-thread-qnj5ra` and tap **Add rule**. (Only the DEV branch can then use the test login.)
 13. Under **Environment secrets**, tap **Add environment secret**.
 14. Name: `LIVE_CHECK_EMAIL`. Value: the plus-address from step 3. Tap **Add secret**.
 15. Tap **Add environment secret** again.
