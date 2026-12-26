@@ -28,9 +28,10 @@ describe('D-022: guardian_consent_version on POST /v1/profiles (schema)', () => 
     }
   });
 
-  it('a non-string version is refused (type error; no D-022 reason, the app always sends a string)', () => {
+  it('a non-string version is refused with the D-022 reason (PR #14 fix: it used to be a bare type error)', () => {
     for (const bad of [20261207, null, true, ['2026-12-07']]) {
       expect(profileCreateSchema.safeParse(child({ guardian_consent_version: bad })).success, JSON.stringify(bad)).toBe(false);
+      expect(reasons(child({ guardian_consent_version: bad })), JSON.stringify(bad)).toEqual(['invalid_guardian_consent_version']);
     }
   });
 

@@ -7,6 +7,7 @@ import { AppError, ErrorCode } from '../../lib/errors';
 import { buildPage, decodeCursor, encodeCursor, type Page, type PaginationQuery } from '../../lib/pagination';
 import type { ScopedDbFactory } from '../../lib/scopedDb';
 import type { AuthContext } from '../../types/express';
+import { CURRENT_GUARDIAN_CONSENT_VERSION } from '../account/account.schemas';
 import { toProfileDto } from './profile.dto';
 import type { ProfileRepository, ProfileRow } from './profile.repository';
 import type { AnyProfileDto, ProfileCreate, ProfilePatch } from './profile.schemas';
@@ -66,7 +67,9 @@ export function mapProfileCreateDbError(err: unknown): unknown {
   }
   if (code === '22023') {
     const message = CREATE_VALIDATION_REASONS[reason];
-    return message ? AppError.validation(message, { reason }) : AppError.validation('Invalid profile details.');
+    if (!message) return AppError.validation('Invalid profile details.');
+    // Same details as the request schema gives for this reason (PR #14 M1).
+    return AppError.validation(message, reason === 'invalid_guardian_consent_version' ? { reason, current_version: CURRENT_GUARDIAN_CONSENT_VERSION } : { reason });
   }
   if (code === 'P0422') {
     const message = CREATE_UNPROCESSABLE_REASONS[reason];

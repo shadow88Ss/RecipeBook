@@ -34,7 +34,7 @@ async function openSession(account: string | null, signedInSecondsAgo: number | 
 
 // D-022 (20261226120000): the 5-argument function; a child's consent text
 // version defaults to CONSENT_V unless the case sets `version`.
-const CONSENT_V = '2026-12-26';
+const CONSENT_V = '2026-12-07';
 const CALL = 'select create_my_profile($1, $2, $3::date, $4, $5) as id';
 const params = (a: Args) => [a.name, a.child, a.dob, a.consent, a.version === undefined ? (a.child ? CONSENT_V : null) : a.version];
 
